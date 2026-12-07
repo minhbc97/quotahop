@@ -204,7 +204,7 @@ function ReportView({ report }: { report: Report }) {
     { label: t('reports.cost'), value: `$${cost.toFixed(2)}`, icon: Coins, tone: 'text-muted-foreground' },
   ];
   return (
-    <article className="grid min-w-0 content-start gap-6">
+    <article className="grid min-w-0 grid-cols-1 content-start gap-6">
       <header className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-semibold">
@@ -245,7 +245,7 @@ function ReportView({ report }: { report: Report }) {
           </p>
         )}
       </Card>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <TaskSection title={t('reports.done')} tasks={stats.done} empty={t('reports.noneDone')} />
         <TaskSection title={t('reports.blocked')} tasks={stats.blocked} empty={t('reports.noneBlocked')} showReason />
         <TaskSection title={t('reports.inProgress')} tasks={stats.inProgress} empty={t('reports.noneInProgress')} />
@@ -316,14 +316,14 @@ function TaskSection({
 }) {
   const h = useHub();
   return (
-    <section className="grid content-start gap-3">
+    <section className="grid grid-cols-1 content-start gap-3">
       <SectionTitle>
         {title} <span className="font-normal text-muted-foreground">({tasks.length})</span>
       </SectionTitle>
       {tasks.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {tasks.map((task) => (
             <li key={task.id} className="rounded-lg border p-3 text-sm">
               <div className="flex items-center gap-2">
