@@ -5,6 +5,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-07
+
+### Changed
+
+- Fix long task titles overflowing into the next column on the Reports page
+- Fix release script splitting the commit message on Windows
+
 ## [0.6.0] - 2026-12-07
 
 ### Changed
