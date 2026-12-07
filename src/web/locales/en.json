@@ -1,6 +1,10 @@
 {
   "agents": {
-    "runStatus": { "running": "Running", "ok": "Done", "failed": "Failed" },
+    "runStatus": {
+      "running": "Running",
+      "ok": "Done",
+      "failed": "Failed"
+    },
     "backToAgents": "All agents",
     "overview": "Overview",
     "terminal": {
@@ -314,7 +318,14 @@
     "attachmentTooLarge": "Image exceeds the {{maxMb}} MB limit.",
     "attachmentUnsupportedType": "Only PNG, JPEG, WebP or GIF images are supported.",
     "attachmentLimitReached": "Up to {{max}} images per message.",
-    "attachmentNotFound": "Attached image was not found."
+    "attachmentNotFound": "Attached image was not found.",
+    "reportSettingsInvalid": "Report settings are invalid.",
+    "reportTimeInvalid": "The closing time must look like HH:MM.",
+    "sprintStartInvalid": "The sprint start date is invalid.",
+    "sprintStartRequired": "Sprint reports need a sprint start date.",
+    "reportWriterInvalid": "The summary writer must be an agent in this workspace.",
+    "reportKindInvalid": "Unknown report kind.",
+    "reportNotFound": "Report not found."
   },
   "home": {
     "composer": "Brief {{name}}… type / to attach a file or folder",
@@ -411,7 +422,8 @@
     "inbox": "Inbox",
     "settings": "Settings",
     "tasks": "Tasks",
-    "workflows": "Workflows"
+    "workflows": "Workflows",
+    "reports": "Reports"
   },
   "settings": {
     "apiKeyConfigured": "API key configured",
@@ -684,5 +696,76 @@
     "switchChannel": "Switch channel / agent in Inbox",
     "mentionFile": "Suggest & pick a file or folder (in composer)",
     "toggleUrgent": "Toggle Urgent flag (in composer)"
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "The hub sums up each day, sprint and month, with a summary from the agent you pick.",
+    "settings": "Report settings",
+    "createNow": "Create report now",
+    "kind": {
+      "daily": "Daily",
+      "sprint": "Sprint",
+      "monthly": "Monthly"
+    },
+    "created": "Report created.",
+    "emptyTitle": "No reports yet",
+    "emptyBody": "Turn on scheduled reports in Report settings, or use Create report now to see where things stand.",
+    "all": "All",
+    "list": "Reports",
+    "doneCount_one": "{{count}} done",
+    "doneCount_other": "{{count}} done",
+    "blockedCount_one": "{{count}} blocked",
+    "blockedCount_other": "{{count}} blocked",
+    "noneOfKind": "No reports of this kind yet.",
+    "done": "Done",
+    "inProgress": "In progress",
+    "blocked": "Blocked",
+    "review": "Waiting for your review",
+    "questions": "Questions for you",
+    "turns": "Turns",
+    "cost": "Cost",
+    "heading": {
+      "daily": "Daily report · {{period}}",
+      "sprint": "Sprint report · {{period}}",
+      "monthly": "Monthly report · {{period}}"
+    },
+    "closedAt": "Closed {{time}} · {{created}} new tasks in the period",
+    "deleteTitle": "Delete this report?",
+    "deleteDescription": "The report leaves the list. Tasks and messages stay as they are.",
+    "deleted": "Report deleted.",
+    "summary": "Summary",
+    "summaryBy": "Summary by {{name}}",
+    "summaryPending": "{{name}} is writing the summary. If the agent is paused, it arrives when the agent is back.",
+    "noWriter": "No summary writer chosen. Pick one in Report settings for a written summary.",
+    "noneDone": "Nothing finished in this period.",
+    "noneBlocked": "Nothing is blocked.",
+    "noneInProgress": "Nothing in progress.",
+    "noneReview": "Nothing waits for your review.",
+    "noneQuestions": "No questions wait for you.",
+    "byAgent": "By agent",
+    "noTurns": "No turns in this period.",
+    "turnsCount_one": "{{count}} turn",
+    "turnsCount_other": "{{count}} turns",
+    "failedCount_one": "{{count}} failed",
+    "failedCount_other": "{{count}} failed",
+    "tokens": "{{amount}} tokens",
+    "settingsSaved": "Report settings saved.",
+    "settingsTitle": "Report settings",
+    "settingsDescription": "Pick which reports the hub closes on its own, when, and which agent writes the summary.",
+    "scheduledKinds": "Close reports on schedule",
+    "schedule": {
+      "daily": "Daily report (skipped on days with no activity)",
+      "sprint": "Sprint report (last day of each sprint)",
+      "monthly": "Monthly report (last day of each month)"
+    },
+    "closingTime": "Closing time",
+    "closingTimeHint": "In the hub machine's time. Set it to the end of the workday so the report is the day's last thing.",
+    "sprintStart": "Sprint start date",
+    "sprintDays": "Sprint length (days)",
+    "writer": "Summary writer",
+    "noWriterOption": "Nobody, numbers only",
+    "writerNote": "Extra instructions for the writer",
+    "writerNotePlaceholder": "E.g. mention Jira keys, flag risks for the next sprint.",
+    "saveSettings": "Save settings"
   }
 }

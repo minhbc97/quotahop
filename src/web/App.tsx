@@ -14,6 +14,7 @@ import {
   Columns3,
   Copy,
   X,
+  FileChartColumn,
 } from 'lucide-react';
 import { PAGE, useHub, useHashRoute, waitingOnUser } from '@/lib/hub';
 import { AGENT_STATUS } from '@/lib/api';
@@ -29,6 +30,7 @@ import { TasksPage } from '@/features/tasks/TasksPage';
 import { WorkflowsPage } from '@/features/workflows/WorkflowsPage';
 import { AgentsPage, AgentDetail, LeadAgentDialog } from '@/features/agents/AgentsPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { ReportsPage, useUnseenReportCount } from '@/features/reports/ReportsPage';
 import { UsageMeters } from '@/features/usage/UsageMeters';
 import { GettingStarted } from '@/features/guide/GettingStarted';
 import { AgentAvatar } from '@/components/shared';
@@ -48,6 +50,7 @@ const iconMap: Record<(typeof PAGE)[keyof typeof PAGE], typeof Inbox> = {
   inbox: Inbox,
   tasks: Columns3,
   workflows: WorkflowIcon,
+  reports: FileChartColumn,
   agents: Bot,
   settings: Settings,
 } as const;
@@ -82,6 +85,7 @@ function WorkspaceShell() {
   const chordTimerRef = useRef<number | null>(null);
   const awaitingGoRef = useRef(false);
   const needs = waitingOnUser(h.tasks, h.messages);
+  const unseenReports = useUnseenReportCount();
   const createAgent = page === PAGE.agents && parts[1] === 'new';
   const agentPage = page === PAGE.agents && parts[1] && !createAgent ? parts[1] : null;
   const isInbox = page === PAGE.inbox;
@@ -175,6 +179,9 @@ function WorkspaceShell() {
                   <Icon />
                   {t(`nav.${p}`)}
                   {p === PAGE.inbox && needs.count > 0 && <Badge className="ml-auto">{needs.count}</Badge>}
+                  {p === PAGE.reports && page !== PAGE.reports && unseenReports > 0 && (
+                    <Badge className="ml-auto">{unseenReports}</Badge>
+                  )}
                 </SidebarItem>
               );
             })}
@@ -245,6 +252,8 @@ function WorkspaceShell() {
                   <TasksPage />
                 ) : page === PAGE.workflows ? (
                   <WorkflowsPage />
+                ) : page === PAGE.reports ? (
+                  <ReportsPage />
                 ) : page === PAGE.agents ? (
                   agentPage ? (
                     <AgentDetail id={agentPage} />

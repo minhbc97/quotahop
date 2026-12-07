@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 
 export interface HubEvent {
   /** `terminal`: agent `id` printed something; nothing stored changed. */
-  type: 'message' | 'agent' | 'run' | 'task' | 'workflow' | 'terminal';
+  type: 'message' | 'agent' | 'run' | 'task' | 'workflow' | 'report' | 'terminal';
   workspaceId: string;
   id?: string;
 }

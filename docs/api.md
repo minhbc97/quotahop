@@ -29,7 +29,7 @@ REST JSON tại `http://127.0.0.1:4310/api/...`. Kiểu dữ liệu chi tiết n
 | --- | --- | --- |
 | GET | `/api/workspaces` | |
 | POST | `/api/workspaces` | `name` (bắt buộc, không trùng), `repoPath` (phải là thư mục có thật), `worktreesDir` |
-| PATCH | `/api/workspaces/:ws` | Các trường trên và `settings` (một phần): `routing` (`star`/`mesh`), `directPairs` (`[["a","b"]]`), `maxConcurrent` (1–20), `maxTurnsPerHour` (1–1000), `turnTimeoutMin` (1–240), `maxHops` (1–100), `quotaPausePercent` (1–100). Đổi `repoPath` / `worktreesDir`: 409 khi có agent đang chạy; lưu xong thì xoá session của các agent không dùng isolation `custom` |
+| PATCH | `/api/workspaces/:ws` | Các trường trên và `settings` (một phần): `routing` (`star`/`mesh`), `directPairs` (`[["a","b"]]`), `maxConcurrent` (1–20), `maxTurnsPerHour` (1–1000), `turnTimeoutMin` (1–240), `maxHops` (1–100), `quotaPausePercent` (1–100), `reports` (xem [Báo cáo](#báo-cáo)). Đổi `repoPath` / `worktreesDir`: 409 khi có agent đang chạy; lưu xong thì xoá session của các agent không dùng isolation `custom` |
 | DELETE | `/api/workspaces/:ws` | 409 nếu có agent đang chạy |
 
 ## Agent
@@ -93,9 +93,36 @@ Dạng `steps` và `trigger`:
 
 `agentId: null` là bước do người làm. `trigger.kind` là `manual` hoặc `schedule`.
 
+## Báo cáo
+
+| Method | Đường dẫn | Body / ghi chú |
+| --- | --- | --- |
+| GET | `/api/workspaces/:ws/reports` | Mới nhất trước, mỗi báo cáo kèm `summary` (nhận xét của agent viết, rỗng khi chưa có) |
+| POST | `/api/workspaces/:ws/reports` | `kind` (`daily`/`sprint`/`monthly`). Chốt ngay kỳ hiện tại; 400 với `sprint` khi chưa có ngày bắt đầu sprint |
+| DELETE | `/api/reports/:id` | |
+
+`settings.reports` của workspace:
+
+```json
+{
+  "scheduled": { "daily": true, "sprint": false, "monthly": true },
+  "time": "14:00",
+  "sprintStart": "2026-12-01",
+  "sprintDays": 14,
+  "writerId": "<id agent hoặc rỗng>",
+  "writerNote": "Ghi mã Jira."
+}
+```
+
+Hub tự chốt đúng `time` (giờ máy chạy hub): báo cáo ngày mỗi ngày (bỏ qua ngày không có hoạt động), báo cáo sprint vào
+ngày cuối mỗi sprint, báo cáo tháng vào ngày cuối tháng. Kỳ tính từ đầu ngày, đầu sprint hoặc đầu tháng đến lúc chốt.
+Số liệu (task xong, đang làm, bị chặn, chờ duyệt, câu hỏi chờ người, lượt chạy, token, chi phí theo agent) được lưu
+lại lúc chốt. Có `writerId` thì hub gửi agent đó một tin gấp kèm số liệu; câu trả lời dài nhất của agent cho tin đó là
+`summary`.
+
 ## Sự kiện realtime
 
-`GET /api/events` (Server-Sent Events). Mỗi sự kiện: `data: {"type":"message|agent|run|task|workflow|terminal","workspaceId":"...","id":"..."}`.
+`GET /api/events` (Server-Sent Events). Mỗi sự kiện: `data: {"type":"message|agent|run|task|workflow|report|terminal","workspaceId":"...","id":"..."}`.
 Sự kiện chỉ báo "có thay đổi"; client tự gọi lại endpoint tương ứng để lấy dữ liệu mới.
 `terminal` báo agent `id` vừa in thêm output (tối đa mỗi 300 ms một lần); client gọi `/api/agents/:id/terminal`.
 

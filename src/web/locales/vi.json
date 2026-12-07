@@ -1,6 +1,10 @@
 {
   "agents": {
-    "runStatus": { "running": "Đang chạy", "ok": "Xong", "failed": "Lỗi" },
+    "runStatus": {
+      "running": "Đang chạy",
+      "ok": "Xong",
+      "failed": "Lỗi"
+    },
     "backToAgents": "Danh sách agent",
     "overview": "Tổng quan",
     "terminal": {
@@ -314,7 +318,14 @@
     "attachmentTooLarge": "Ảnh vượt quá giới hạn {{maxMb}} MB.",
     "attachmentUnsupportedType": "Chỉ hỗ trợ ảnh PNG, JPEG, WebP hoặc GIF.",
     "attachmentLimitReached": "Mỗi tin nhắn tối đa {{max}} ảnh.",
-    "attachmentNotFound": "Không tìm thấy ảnh đính kèm."
+    "attachmentNotFound": "Không tìm thấy ảnh đính kèm.",
+    "reportSettingsInvalid": "Cài đặt báo cáo không hợp lệ.",
+    "reportTimeInvalid": "Giờ chốt báo cáo phải có dạng HH:MM.",
+    "sprintStartInvalid": "Ngày bắt đầu sprint không hợp lệ.",
+    "sprintStartRequired": "Cần ngày bắt đầu sprint để làm báo cáo sprint.",
+    "reportWriterInvalid": "Người viết nhận xét phải là agent trong workspace này.",
+    "reportKindInvalid": "Loại báo cáo không hợp lệ.",
+    "reportNotFound": "Không tìm thấy báo cáo."
   },
   "home": {
     "composer": "Giao việc cho {{name}}… gõ / để gắn file hoặc thư mục",
@@ -411,7 +422,8 @@
     "inbox": "Hộp thư",
     "settings": "Cài đặt",
     "tasks": "Công việc",
-    "workflows": "Quy trình"
+    "workflows": "Quy trình",
+    "reports": "Báo cáo"
   },
   "settings": {
     "apiKeyConfigured": "Đã có API key",
@@ -684,5 +696,72 @@
     "switchChannel": "Chuyển kênh / agent trong Hộp thư",
     "mentionFile": "Gợi ý & chọn file / thư mục (trong ô chat)",
     "toggleUrgent": "Bật / tắt cờ Gấp (trong ô chat)"
+  },
+  "reports": {
+    "title": "Báo cáo",
+    "subtitle": "Hub tự tổng hợp theo ngày, sprint và tháng, kèm nhận xét của agent bạn chọn.",
+    "settings": "Cài đặt báo cáo",
+    "createNow": "Tạo báo cáo ngay",
+    "kind": {
+      "daily": "Ngày",
+      "sprint": "Sprint",
+      "monthly": "Tháng"
+    },
+    "created": "Đã tạo báo cáo.",
+    "emptyTitle": "Chưa có báo cáo nào",
+    "emptyBody": "Bật báo cáo tự động trong Cài đặt báo cáo, hoặc bấm Tạo báo cáo ngay để xem tình hình hiện tại.",
+    "all": "Tất cả",
+    "list": "Danh sách báo cáo",
+    "doneCount_other": "{{count}} xong",
+    "blockedCount_other": "{{count}} bị chặn",
+    "noneOfKind": "Chưa có báo cáo loại này.",
+    "done": "Đã xong",
+    "inProgress": "Đang làm",
+    "blocked": "Bị chặn",
+    "review": "Chờ bạn duyệt",
+    "questions": "Câu hỏi chờ bạn",
+    "turns": "Lượt chạy",
+    "cost": "Chi phí",
+    "heading": {
+      "daily": "Báo cáo ngày {{period}}",
+      "sprint": "Báo cáo sprint {{period}}",
+      "monthly": "Báo cáo tháng {{period}}"
+    },
+    "closedAt": "Chốt lúc {{time}} · {{created}} việc mới trong kỳ",
+    "deleteTitle": "Xoá báo cáo này?",
+    "deleteDescription": "Báo cáo bị xoá khỏi danh sách. Công việc và tin nhắn không bị ảnh hưởng.",
+    "deleted": "Đã xoá báo cáo.",
+    "summary": "Nhận xét",
+    "summaryBy": "Nhận xét của {{name}}",
+    "summaryPending": "{{name}} đang viết nhận xét. Nếu agent đang tạm dừng, nhận xét sẽ có khi agent làm việc lại.",
+    "noWriter": "Chưa chọn agent viết nhận xét. Chọn trong Cài đặt báo cáo nếu muốn có phần nhận xét bằng chữ.",
+    "noneDone": "Chưa có việc nào xong trong kỳ.",
+    "noneBlocked": "Không có việc nào bị chặn.",
+    "noneInProgress": "Không có việc nào đang làm.",
+    "noneReview": "Không có việc nào chờ bạn duyệt.",
+    "noneQuestions": "Không có câu hỏi nào đang chờ bạn.",
+    "byAgent": "Theo agent",
+    "noTurns": "Không có lượt chạy nào trong kỳ.",
+    "turnsCount_other": "{{count}} lượt",
+    "failedCount_other": "{{count}} lỗi",
+    "tokens": "{{amount}} token",
+    "settingsSaved": "Đã lưu cài đặt báo cáo.",
+    "settingsTitle": "Cài đặt báo cáo",
+    "settingsDescription": "Chọn loại báo cáo hub tự chốt, giờ chốt và agent viết nhận xét.",
+    "scheduledKinds": "Tự chốt báo cáo",
+    "schedule": {
+      "daily": "Báo cáo ngày (bỏ qua ngày không có hoạt động)",
+      "sprint": "Báo cáo sprint (ngày cuối mỗi sprint)",
+      "monthly": "Báo cáo tháng (ngày cuối mỗi tháng)"
+    },
+    "closingTime": "Giờ chốt",
+    "closingTimeHint": "Theo giờ của máy chạy hub. Đặt vào cuối giờ làm việc để báo cáo là việc cuối cùng trong ngày.",
+    "sprintStart": "Ngày bắt đầu sprint",
+    "sprintDays": "Độ dài sprint (ngày)",
+    "writer": "Agent viết nhận xét",
+    "noWriterOption": "Không ai, chỉ số liệu",
+    "writerNote": "Dặn thêm người viết",
+    "writerNotePlaceholder": "Ví dụ: ghi mã Jira, nêu rủi ro cho sprint sau.",
+    "saveSettings": "Lưu cài đặt"
   }
 }

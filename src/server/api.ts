@@ -7,4 +7,5 @@ import './routes/tasks.ts';
 import './routes/workflows.ts';
 import './routes/messages.ts';
 import './routes/usage.ts';
+import './routes/reports.ts';
 export { handleApi } from './http/router.ts';

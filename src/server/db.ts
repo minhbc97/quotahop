@@ -18,6 +18,10 @@ import {
   type Agent,
   type Attachment,
   type Message,
+  type Report,
+  type ReportAgentStats,
+  type ReportKind,
+  type ReportStats,
   type Run,
   type Task,
   type TokenTotal,
@@ -104,6 +108,12 @@ CREATE TABLE IF NOT EXISTS tasks (
   UNIQUE (workspaceId, key)
 );
 CREATE INDEX IF NOT EXISTS tasks_ws ON tasks (workspaceId, status);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, periodStart TEXT NOT NULL, periodEnd TEXT NOT NULL, createdAt TEXT NOT NULL,
+  stats TEXT NOT NULL DEFAULT '{}', writerId TEXT, requestId TEXT
+);
+CREATE INDEX IF NOT EXISTS reports_ws ON reports (workspaceId, createdAt);
 `;
 
 /** Columns added after the first release; ALTER only when missing. */
@@ -853,4 +863,116 @@ export function turnsLastHour(workspaceId: string): number {
     )
     .get(workspaceId, since) as { n: number };
   return r.n;
+}
+
+// ---- reports ----
+
+type StoredReport = Omit<Report, 'summary'> & { requestId: string | null };
+
+const toReport = (r: Row): StoredReport => ({
+  ...(r as unknown as StoredReport),
+  stats: JSON.parse(String(r.stats || '{}')) as ReportStats,
+});
+
+export function createReport(r: Omit<StoredReport, 'id' | 'createdAt'>): StoredReport {
+  const report: StoredReport = { ...r, id: newId(), createdAt: now() };
+  openDb()
+    .prepare(
+      `INSERT INTO reports (id, workspaceId, kind, periodStart, periodEnd, createdAt, stats, writerId, requestId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      report.id,
+      report.workspaceId,
+      report.kind,
+      report.periodStart,
+      report.periodEnd,
+      report.createdAt,
+      JSON.stringify(report.stats),
+      report.writerId,
+      report.requestId,
+    );
+  return report;
+}
+
+/** Newest first, each with its writer's summary: the longest text the writer sent the human in answer to the request. */
+export function listReports(workspaceId: string, limit = 200): Report[] {
+  const d = openDb();
+  const summaryOf = d.prepare(
+    `SELECT body FROM messages WHERE parentId = ? AND fromId = ? AND toId = ? AND body != ''
+     ORDER BY length(body) DESC LIMIT 1`,
+  );
+  return (
+    d
+      .prepare('SELECT * FROM reports WHERE workspaceId = ? ORDER BY createdAt DESC LIMIT ?')
+      .all(workspaceId, limit) as Row[]
+  ).map((row) => {
+    const { requestId, ...report } = toReport(row);
+    const found =
+      requestId && report.writerId
+        ? (summaryOf.get(requestId, report.writerId, USER_ID) as { body: string } | undefined)
+        : undefined;
+    return { ...report, summary: found?.body ?? '' };
+  });
+}
+
+export function setReportRequest(id: string, requestId: string): void {
+  openDb().prepare('UPDATE reports SET requestId = ? WHERE id = ?').run(requestId, id);
+}
+
+export function getReport(id: string): StoredReport | undefined {
+  const r = openDb().prepare('SELECT * FROM reports WHERE id = ?').get(id) as Row | undefined;
+  return r ? toReport(r) : undefined;
+}
+
+export function deleteReport(id: string): void {
+  openDb().prepare('DELETE FROM reports WHERE id = ?').run(id);
+}
+
+/** Whether a scheduled report of this kind already closed at or after `sinceIso` (one per closing minute). */
+export function hasReportSince(workspaceId: string, kind: ReportKind, sinceIso: string): boolean {
+  return !!openDb()
+    .prepare('SELECT 1 FROM reports WHERE workspaceId = ? AND kind = ? AND periodEnd >= ? LIMIT 1')
+    .get(workspaceId, kind, sinceIso);
+}
+
+/** Tasks finished in [start, end). */
+export function tasksDoneBetween(workspaceId: string, startIso: string, endIso: string): Task[] {
+  // shortcut: a task has no finishedAt, so its last update stands in; a later edit of a done task moves it to that day.
+  return openDb()
+    .prepare(
+      `SELECT * FROM tasks WHERE workspaceId = ? AND status = ? AND updatedAt >= ? AND updatedAt < ? ORDER BY updatedAt`,
+    )
+    .all(workspaceId, TASK_STATUS.done, startIso, endIso) as unknown as Task[];
+}
+
+export function tasksCreatedBetween(workspaceId: string, startIso: string, endIso: string): number {
+  const r = openDb()
+    .prepare('SELECT COUNT(*) AS n FROM tasks WHERE workspaceId = ? AND createdAt >= ? AND createdAt < ?')
+    .get(workspaceId, startIso, endIso) as { n: number };
+  return r.n;
+}
+
+/** Questions to the human nobody has answered yet. */
+export function openQuestions(workspaceId: string): Message[] {
+  return (
+    openDb()
+      .prepare(
+        `SELECT * FROM messages WHERE workspaceId = ? AND toId = ? AND act = 'needs_human' AND status = 'held' ORDER BY createdAt`,
+      )
+      .all(workspaceId, USER_ID) as Row[]
+  ).map(toMessage);
+}
+
+/** Per-agent turns, failures, tokens and cost for turns started in [start, end). */
+export function runStatsBetween(workspaceId: string, startIso: string, endIso: string): ReportAgentStats[] {
+  return openDb()
+    .prepare(
+      `SELECT agentId, COUNT(*) AS turns, SUM(runs.status = 'failed') AS failedTurns,
+        SUM(inputTokens + outputTokens + cacheWriteTokens) AS tokens, SUM(costUsd) AS costUsd
+       FROM runs JOIN agents ON agents.id = runs.agentId
+       WHERE agents.workspaceId = ? AND runs.startedAt >= ? AND runs.startedAt < ?
+       GROUP BY agentId ORDER BY tokens DESC`,
+    )
+    .all(workspaceId, startIso, endIso) as unknown as ReportAgentStats[];
 }

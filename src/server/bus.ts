@@ -57,6 +57,7 @@ import {
   steerTurn,
 } from './runner.ts';
 import { agentAsks, agentDone, tickSchedules } from './workflow.ts';
+import { tickReports } from './reports.ts';
 import { parseTaskReply } from './engines/openrouter.ts';
 import { taskBranch } from './task-branch.ts';
 import { FULL_PERCENT, blockEngine, quotaHold, quotaRetryAt } from './availability.ts';
@@ -438,6 +439,7 @@ const MAX_BATCH = 10;
 
 function dispatchAll(): void {
   tickSchedules();
+  tickReports();
   for (const ws of listWorkspaces()) {
     const team = listAgents(ws.id);
     // Files written outside a turn have no triggering message, so they start a new chain.

@@ -77,7 +77,36 @@ export type TriggerKind = ValueOf<typeof TRIGGER_KIND>;
 export const DECISION = { approve: 'approve', reject: 'reject' } as const;
 export type Decision = ValueOf<typeof DECISION>;
 
+export const REPORT_KIND = { daily: 'daily', sprint: 'sprint', monthly: 'monthly' } as const;
+export type ReportKind = ValueOf<typeof REPORT_KIND>;
+export const REPORT_KINDS = Object.values(REPORT_KIND);
+
+/** When the hub closes reports on its own, and who writes their summary. */
+export interface ReportSettings {
+  /** Kinds written on schedule: daily every day, sprint on its last day, monthly on the month's last day. */
+  scheduled: Record<ReportKind, boolean>;
+  /** Local "HH:MM" at which scheduled reports close, e.g. the end of the workday. */
+  time: string;
+  /** First day of a sprint, "YYYY-MM-DD"; later sprints follow back to back. Empty: no sprint reports. */
+  sprintStart: string;
+  sprintDays: number;
+  /** Agent asked to add a written summary to each report; empty for numbers only. */
+  writerId: string;
+  /** Extra instructions for the writer, e.g. what else to cover. */
+  writerNote: string;
+}
+
+export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
+  scheduled: { daily: false, sprint: false, monthly: false },
+  time: '17:00',
+  sprintStart: '',
+  sprintDays: 14,
+  writerId: '',
+  writerNote: '',
+};
+
 export interface WorkspaceSettings {
+  reports: ReportSettings;
   routing: Routing;
   /** Agent-name pairs allowed to talk directly when routing is mesh. */
   directPairs: [string, string][];
@@ -91,6 +120,7 @@ export interface WorkspaceSettings {
 }
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  reports: DEFAULT_REPORT_SETTINGS,
   routing: ROUTING.star,
   directPairs: [],
   maxConcurrent: 2,
@@ -393,6 +423,58 @@ export const workTokens = (t: Pick<TokenTotal, 'inputTokens' | 'outputTokens' | 
   t.inputTokens + t.outputTokens + t.cacheWriteTokens;
 
 export type WorkflowInput = Pick<Workflow, 'name' | 'description' | 'steps' | 'trigger' | 'enabled'>;
+
+export interface ReportTask {
+  id: string;
+  key: string;
+  title: string;
+  assigneeId: string | null;
+  waitingReason: string;
+}
+
+export interface ReportQuestion {
+  id: string;
+  fromId: string;
+  subject: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ReportAgentStats {
+  agentId: string;
+  turns: number;
+  failedTurns: number;
+  /** Tokens the agent worked through (input, output, cache writes); cache reads are left out as they cost little. */
+  tokens: number;
+  costUsd: number;
+}
+
+/** What the hub counted for a period, frozen when the report closed. */
+export interface ReportStats {
+  /** Tasks finished in the period. */
+  done: ReportTask[];
+  createdCount: number;
+  /** Open at closing time. */
+  inProgress: ReportTask[];
+  blocked: ReportTask[];
+  review: ReportTask[];
+  /** Questions to the human still unanswered at closing time. */
+  questions: ReportQuestion[];
+  agents: ReportAgentStats[];
+}
+
+export interface Report {
+  id: string;
+  workspaceId: string;
+  kind: ReportKind;
+  periodStart: string;
+  periodEnd: string;
+  createdAt: string;
+  stats: ReportStats;
+  writerId: string | null;
+  /** The writer's summary; empty while it is still writing or when there is no writer. */
+  summary: string;
+}
 
 /** Plan limits are per engine account (shared by every agent on that engine), not per agent. */
 /** `quota`: a provider limit with no known window, known only once it is hit (Antigravity). */

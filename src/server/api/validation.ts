@@ -14,6 +14,7 @@ import {
   type WorkspaceSettings,
 } from '../db.ts';
 import { nextRuns } from '../cron.ts';
+import { isReportTime, parseDay } from '../reports.ts';
 import { hasGitHead, worktreesBase } from '../git.ts';
 import { isEngineSupported } from '../engines/index.ts';
 import {
@@ -31,6 +32,7 @@ import {
   isSameAgentName,
   type Engine,
   type McpServerInput,
+  type ReportSettings,
 } from '../../shared/contracts.ts';
 import { HttpError } from '../http/errors.ts';
 import { str } from '../http/request.ts';
@@ -197,7 +199,37 @@ export function settingsFields(v: unknown, workspaceId: string): Partial<Workspa
   num('turnTimeoutMin', 1, 240);
   num('maxHops', 1, 100);
   num('quotaPausePercent', 1, 100);
+  if (s.reports !== undefined) out.reports = reportSettings(s.reports, workspaceId);
   return out;
+}
+
+const MAX_SPRINT_DAYS = 90;
+const MAX_WRITER_NOTE = 4000;
+
+function reportSettings(v: unknown, workspaceId: string): ReportSettings {
+  if (!v || typeof v !== 'object') throw new HttpError(400, 'errors.reportSettingsInvalid');
+  const r = v as Record<string, unknown>;
+  const scheduled = (r.scheduled ?? {}) as Record<string, unknown>;
+  const time = str(r.time);
+  if (!isReportTime(time)) throw new HttpError(400, 'errors.reportTimeInvalid');
+  const sprintStart = str(r.sprintStart).trim();
+  if (sprintStart && !parseDay(sprintStart)) throw new HttpError(400, 'errors.sprintStartInvalid');
+  const sprintDays = Number(r.sprintDays);
+  if (!Number.isInteger(sprintDays) || sprintDays < 1 || sprintDays > MAX_SPRINT_DAYS)
+    throw new HttpError(400, 'errors.settingOutOfRange', { setting: 'sprintDays', min: 1, max: MAX_SPRINT_DAYS });
+  const writerId = str(r.writerId);
+  if (writerId && !listAgents(workspaceId).some((a) => a.id === writerId))
+    throw new HttpError(400, 'errors.reportWriterInvalid');
+  const isSprintScheduled = !!scheduled.sprint;
+  if (isSprintScheduled && !sprintStart) throw new HttpError(400, 'errors.sprintStartRequired');
+  return {
+    scheduled: { daily: !!scheduled.daily, sprint: isSprintScheduled, monthly: !!scheduled.monthly },
+    time,
+    sprintStart,
+    sprintDays,
+    writerId,
+    writerNote: str(r.writerNote).slice(0, MAX_WRITER_NOTE),
+  };
 }
 
 export function agentFields(b: Record<string, unknown>, workspaceId: string, cur: Agent | null): Partial<Agent> {

@@ -17,6 +17,7 @@ export const qk = {
   tasks: (wsId: string) => ['ws', wsId, 'tasks'] as const,
   workflows: (wsId: string) => ['ws', wsId, 'workflows'] as const,
   tokens: (wsId: string) => ['ws', wsId, 'tokens'] as const,
+  reports: (wsId: string) => ['ws', wsId, 'reports'] as const,
   runs: (wsId: string, agentId: string) => ['ws', wsId, 'runs', agentId] as const,
   workspaceGit: (wsId: string) => ['ws', wsId, 'workspaceGit'] as const,
   // Keep expensive task diffs (keyed by updatedAt) and event-fed terminal streams outside workspace invalidation.

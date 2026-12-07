@@ -34,6 +34,7 @@ Phụ thuộc một chiều: `routes` → logic (`bus`, `workflow`, `runner`) �
 | `src/server/engines/` | Adapter theo CLI (`claude`, `codex`, `custom`) và `catalog.ts` (tên, lệnh mặc định, model, kiểm tra PATH). |
 | `src/server/workflow.ts` | Engine task / workflow: bắt đầu bước, agent báo xong, duyệt / trả lại, trả lời, lịch cron. |
 | `src/server/preamble.ts` | Lời dặn lượt đầu của session: vai trò, mục tiêu, team, cách dùng outbox, quy tắc. |
+| `src/server/reports.ts` | Báo cáo ngày, sprint, tháng: tính kỳ, đếm số liệu, chốt theo giờ, nhờ agent viết nhận xét. |
 | `src/server/cron.ts` | Bộ đọc cron 5 trường (`*`, danh sách, khoảng, bước). |
 | `src/server/db.ts` | Schema, migration cộng cột, mọi truy vấn SQL. |
 | `src/shared/contracts.ts` | Kiểu và hằng số dùng chung server và web. |
@@ -43,7 +44,7 @@ Phụ thuộc một chiều: `routes` → logic (`bus`, `workflow`, `runner`) �
 
 1. Tin được tạo (người gửi qua UI, hub gửi bước workflow, hoặc agent ghi outbox) với trạng thái `queued`.
 2. `tick()` chạy mỗi 3 giây và ngay sau mỗi thay đổi:
-   1. Chạy workflow theo lịch đến hạn (`tickSchedules`).
+   1. Chạy workflow theo lịch đến hạn (`tickSchedules`) và chốt báo cáo đến giờ (`tickReports`).
    2. Quét outbox của các agent không chạy.
    3. Với mỗi agent rảnh có tin chờ: tính **lý do giữ** (tạm dừng → hết lượt/giờ → engine chính và dự phòng đều hết
       hạn mức, xem [engines.md](engines.md#engine-dự-phòng)).

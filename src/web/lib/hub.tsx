@@ -332,6 +332,7 @@ export const PAGE = {
   inbox: 'inbox',
   tasks: 'tasks',
   workflows: 'workflows',
+  reports: 'reports',
   agents: 'agents',
   settings: 'settings',
 } as const;
