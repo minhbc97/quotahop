@@ -5,6 +5,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Changed
+
+- Add Reports page with daily, sprint and monthly reports
+- Add Google Search Console verification meta tag
+
 ## [0.5.4] - 2026-12-02
 
 ### Changed
