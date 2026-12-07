@@ -12,7 +12,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32' }).trim();
+// Only npm needs a shell on Windows (it is npm.cmd); through a shell, git would split "chore: release vX" at spaces.
+const run = (cmd, args) =>
+  execFileSync(cmd, args, { encoding: 'utf8', shell: cmd === 'npm' && process.platform === 'win32' }).trim();
 
 const status = run('git', ['status', '--porcelain']);
 if (status) {
