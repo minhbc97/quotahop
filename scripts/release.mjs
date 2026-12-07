@@ -75,7 +75,8 @@ writeFileSync('site/index.html', updatedSite, 'utf8');
 run('npm', ['version', version, '--no-git-tag-version']);
 run('git', ['add', 'CHANGELOG.md', 'site/index.html', 'package.json', 'package-lock.json']);
 run('git', ['commit', '-m', `chore: release ${tag}`]);
-run('git', ['tag', tag]);
+// Annotated, so the printed `git push --follow-tags` also pushes it (lightweight tags are skipped).
+run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
 
 console.log(`\nPrepared release ${tag} (${rawCommits.length} commits).\n`);
 console.log('Review CHANGELOG.md if you want to tidy the wording, then run:');
