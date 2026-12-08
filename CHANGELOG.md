@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-08
+
+### Changed
+
+- Show update notice reliably, Cursor in usage limits, and the app version in the header
+
 ## [0.6.4] - 2026-12-08
 
 ### Changed
