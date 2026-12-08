@@ -66,6 +66,7 @@ export type {
   Meta,
   Report,
   ReportKind,
+  ReportQuestion,
   ReportSettings,
   ReportTask,
   Run,
@@ -166,6 +167,7 @@ export const api = {
       urgent?: boolean;
       taskId?: string;
       attachments?: Attachment[];
+      answering?: string;
     },
   ) => call<Message>('POST', `/api/workspaces/${ws}/messages`, m),
   retryMessage: (id: string) => call<Message>('POST', `/api/messages/${id}/retry`),

@@ -981,7 +981,10 @@ function NeedQuestion({ message: m }: { message: Message }) {
   const asker = h.agentById(m.fromId);
   const send = (body: string) =>
     h.ws && asker
-      ? h.attempt(() => api.send(h.ws!.id, { to: asker.id, body, subject: m.subject }), t('inbox.replySent'))
+      ? h.attempt(
+          () => api.send(h.ws!.id, { to: asker.id, body, subject: m.subject, answering: m.id }),
+          t('inbox.replySent'),
+        )
       : Promise.resolve(undefined);
   const reply = async (e: FormEvent) => {
     e.preventDefault();

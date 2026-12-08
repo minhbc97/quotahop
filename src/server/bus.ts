@@ -401,6 +401,8 @@ export function sendFromUser(
     act?: Act;
     taskId?: string | null;
     attachments?: Attachment[];
+    /** The question this replies to: only it counts as answered, the agent's other open questions stay. */
+    answering?: string | null;
   } = {},
 ) {
   const target = listAgents(workspaceId).find((a) => a.id === to || isSameAgentName(a.name, to.trim()));
@@ -416,7 +418,7 @@ export function sendFromUser(
     taskId: opts.taskId ?? null,
     attachments: opts.attachments ?? [],
   });
-  if (!msg.taskId) resolveLooseQuestions(workspaceId, target.id);
+  if (!msg.taskId) resolveLooseQuestions(workspaceId, target.id, opts.answering);
   emit({ type: 'message', workspaceId, id: msg.id });
   return msg;
 }

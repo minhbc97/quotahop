@@ -673,15 +673,17 @@ export function setMessageStatus(
 /**
  * The human wrote to an agent: its open questions that no task is waiting on count as answered. A question
  * whose task already moved on (done, archived, back to work) is answered here too, as the inbox shows it as loose.
+ * With `questionId` the human answered that one question, so only it is resolved.
  */
-export function resolveLooseQuestions(workspaceId: string, agentId: string): void {
+export function resolveLooseQuestions(workspaceId: string, agentId: string, questionId?: string | null): void {
   openDb()
     .prepare(
       `UPDATE messages SET status = 'delivered', holdReason = NULL WHERE workspaceId = ? AND fromId = ?
         AND act = 'needs_human' AND status = 'held'
-        AND (taskId IS NULL OR taskId NOT IN (SELECT id FROM tasks WHERE status IN ('blocked', 'review')))`,
+        AND (taskId IS NULL OR taskId NOT IN (SELECT id FROM tasks WHERE status IN ('blocked', 'review')))
+        AND (? IS NULL OR id = ?)`,
     )
-    .run(workspaceId, agentId);
+    .run(workspaceId, agentId, questionId ?? null, questionId ?? null);
 }
 
 const INTERRUPTED = 'interrupted by hub restart';

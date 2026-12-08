@@ -60,6 +60,7 @@ on('POST', '/api/workspaces/:ws/messages', async (req, _r, p) => {
     urgent: !!b.urgent,
     taskId,
     attachments,
+    answering: str(b.answering) || null,
   });
   tick();
   return msg;

@@ -244,6 +244,26 @@ assert.equal(db.getMessage(onDone.question.id)!.status, MESSAGE_STATUS.delivered
 assert.equal(db.getMessage(onBlocked.question.id)!.status, MESSAGE_STATUS.held, 'a blocked task still waits');
 for (const { task } of [onDone, onBlocked]) db.deleteTask(task.id);
 
+// Answering one of two open questions closes only that one.
+{
+  const ask = (body: string) =>
+    db.createMessage({
+      workspaceId: ws.id,
+      fromId: editor.id,
+      toId: USER_ID,
+      act: 'needs_human',
+      body,
+      status: MESSAGE_STATUS.held,
+    });
+  const first = ask('first question');
+  const second = ask('second question');
+  bus.sendFromUser(ws.id, editor.id, 'answer to first', { answering: first.id });
+  assert.equal(db.getMessage(first.id)!.status, MESSAGE_STATUS.delivered, 'the answered question closes');
+  assert.equal(db.getMessage(second.id)!.status, MESSAGE_STATUS.held, 'the other question stays open');
+  bus.sendFromUser(ws.id, editor.id, 'plain message');
+  assert.equal(db.getMessage(second.id)!.status, MESSAGE_STATUS.delivered, 'a plain message still closes the rest');
+}
+
 // The human's answer goes to the agent that asked, even when another agent is assigned the task.
 {
   const task = db.updateTask(db.createTask({ workspaceId: ws.id, title: 'lead asks', assigneeId: writer.id }).id, {
