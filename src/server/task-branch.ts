@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { rm, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { FileChange, TaskChanges } from '../shared/contracts.ts';
 import { updateTask, type Task } from './db.ts';
@@ -13,6 +14,8 @@ import { updateTask, type Task } from './db.ts';
 const REF_ROOT = 'refs/';
 const PREFIX = 'agent-hub/';
 const GIT_TIMEOUT_MS = 120_000;
+/** No git command holds the index this long; an older lock was left by a killed one. */
+const STALE_INDEX_LOCK_MS = GIT_TIMEOUT_MS;
 const MAX_GIT_OUTPUT_BYTES = 20 * 1024 * 1024;
 /** Patch text sent to the UI; files past it are listed without their patch. */
 const MAX_PATCH_CHARS = 200_000;
@@ -49,6 +52,19 @@ async function commitOf(cwd: string, rev: string): Promise<string | null> {
 /** Short name git commands accept. Includes the id because two workspaces can share a repo and a key. */
 export const taskBranch = (task: Task) => `${PREFIX}${task.key}-${task.id}`;
 const refOf = (branch: string) => REF_ROOT + branch;
+
+/**
+ * An agent CLI that ends its turn can kill a git command it started, which leaves index.lock behind; every later add
+ * or checkout in that worktree then fails until someone deletes it. Hub calls run between turns, when the agent's own
+ * commands are over, so only a lock older than any git command can take is removed: a fresh one may still be live.
+ */
+async function removeStaleIndexLock(cwd: string): Promise<void> {
+  const lock = (await git(cwd, 'rev-parse', '--path-format=absolute', '--git-path', 'index.lock')).trim();
+  const lockStat = await stat(lock).catch(() => null);
+  if (!lockStat || Date.now() - lockStat.mtimeMs < STALE_INDEX_LOCK_MS) return;
+  await rm(lock, { force: true });
+  console.error(`removed stale git lock ${lock}`);
+}
 
 async function commitAll(cwd: string, message: string): Promise<void> {
   if (!(await git(cwd, 'status', '--porcelain')).trim()) return;
@@ -90,6 +106,7 @@ async function newTaskBase(repo: string): Promise<string> {
 
 /** Put the worktree on the task's code. Returns what the agent should know about it. */
 export async function enterTask(repo: string, cwd: string, agentName: string, task: Task): Promise<string> {
+  await removeStaleIndexLock(cwd);
   const branch = taskBranch(task);
   const latest = await newTaskBase(repo);
   const savedTip = await commitOf(cwd, refOf(branch));
@@ -123,6 +140,7 @@ export async function enterTask(repo: string, cwd: string, agentName: string, ta
 
 /** Save the turn's changes to the task. Returns a warning when they could not go on the task's own branch. */
 export async function leaveTask(cwd: string, agentName: string, task: Task): Promise<string | null> {
+  await removeStaleIndexLock(cwd);
   await commitAll(cwd, `${task.key}: ${task.title}`);
   const ref = refOf(taskBranch(task));
   const head = await commitOf(cwd, 'HEAD');

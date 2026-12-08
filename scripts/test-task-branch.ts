@@ -1,7 +1,7 @@
 /** Code handover between worktree agents, on a real git repo with fake agents (no model calls). */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ENGINE, ISOLATION, MESSAGE_STATUS, TASK_STATUS, TRIGGER_KIND } from '../src/shared/contracts.ts';
@@ -248,5 +248,21 @@ assert.deepEqual(
 );
 assert.deepEqual((await taskChanges(repo, db.getTask(moved.task.id)!))!.files, []);
 assert.equal(db.getTask(kept.task.id)!.status, TASK_STATUS.blocked, 'the interrupted task still waits for a retry');
+
+// A lock left by a killed git command no longer blocks the worktree; a fresh one may be live and is kept.
+const lockTask = db.createTask({ workspaceId: ws.id, title: 'lock', assigneeId: dev.id });
+await enterTask(repo, devTree, 'dev', lockTask);
+const lock = git(devTree, 'rev-parse', '--path-format=absolute', '--git-path', 'index.lock');
+writeFileSync(lock, '');
+writeFileSync(resolve(devTree, 'locked.txt'), 'locked\n');
+await assert.rejects(leaveTask(devTree, 'dev', db.getTask(lockTask.id)!), /index\.lock/);
+const longAgo = new Date(Date.now() - 10 * 60_000);
+utimesSync(lock, longAgo, longAgo);
+await leaveTask(devTree, 'dev', db.getTask(lockTask.id)!);
+assert.ok(!existsSync(lock));
+assert.deepEqual(
+  (await taskChanges(repo, db.getTask(lockTask.id)!))!.files.map((f) => f.path),
+  ['locked.txt'],
+);
 
 console.log('task branch test: PASS');
