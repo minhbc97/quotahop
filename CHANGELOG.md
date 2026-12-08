@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-08
+
+### Changed
+
+- Remove stale git index locks before saving a task's code
+
 ## [0.6.2] - 2026-12-08
 
 ### Changed
