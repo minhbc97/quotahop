@@ -8,7 +8,8 @@ import { checkForUpdate, currentVersion, getLatestVersion } from '../update-chec
 import { on } from '../http/router.ts';
 
 on('GET', '/api/meta', async () => {
-  void checkForUpdate();
+  // The startup check is usually still in flight when the first page loads; wait for it (it times out on its own).
+  await checkForUpdate();
   return {
     version: currentVersion,
     latestVersion: getLatestVersion(),

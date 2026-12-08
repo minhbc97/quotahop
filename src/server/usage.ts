@@ -23,7 +23,7 @@ const CODEX_ROLLOUT = /^rollout-.*\.jsonl$/;
 const DATE_FOLDER = /^\d+$/;
 const USAGE_REQUEST_ID = 'agent-hub-usage';
 /** Engines with a plan meter in the header; custom CLIs have no account to read. */
-const METERED: Engine[] = [ENGINE.claude, ENGINE.codex, ENGINE.antigravity];
+const METERED: Engine[] = [ENGINE.claude, ENGINE.codex, ENGINE.antigravity, ENGINE.cursor];
 
 let cached: { at: number; report: Promise<UsageReport> } | null = null;
 
@@ -45,6 +45,7 @@ async function readReport(engines: EngineInfo[]): Promise<UsageReport> {
       try {
         if (id === ENGINE.claude) return { ...base, ...(await readClaude(info?.defaultCommand ?? id)) };
         if (id === ENGINE.codex) return { ...base, ...readCodex() };
+        if (id === ENGINE.cursor) return { ...base, ...(await readCursor(info?.defaultCommand ?? id)) };
         return { ...base, ...(await readAntigravity(info?.defaultCommand ?? id)) };
       } catch (err) {
         console.error(`usage: ${id}: ${(err as Error).message}`);
@@ -189,6 +190,35 @@ function codexWindow(raw: unknown, window: UsageWindow['window'], now: number): 
   const resetsAtMs = resetsAtSec * 1000;
   if (resetsAtMs <= now) return { window, usedPercent: 0, resetsAt: null };
   return { window, usedPercent: used, resetsAt: new Date(resetsAtMs).toISOString() };
+}
+
+const CURSOR_ABOUT_ARGS = ['about', '--format', 'json'];
+const CURSOR_ABOUT_TIMEOUT_MS = 30_000;
+
+/** Cursor's CLI reports no plan limits, only the account and its plan; Windows needs a shell for the .cmd shim. */
+function readCursor(command: string): Promise<Reading> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      command,
+      CURSOR_ABOUT_ARGS,
+      { timeout: CURSOR_ABOUT_TIMEOUT_MS, windowsHide: true, shell: IS_WINDOWS },
+      (err, stdout) => (err ? reject(err) : resolve(parseCursorAbout(stdout))),
+    );
+    child.stdin?.end();
+  });
+}
+
+/** `agent about --format json`; the account email only marks a sign-in and is not kept. */
+export function parseCursorAbout(stdout: string): Reading {
+  let msg: unknown;
+  try {
+    msg = JSON.parse(stdout);
+  } catch {
+    throw new Error('unreadable about output');
+  }
+  if (typeof field(msg, 'userEmail') !== 'string') return { status: USAGE_STATUS.notSignedIn, plan: null, windows: [] };
+  const plan = field(msg, 'subscriptionTier');
+  return { status: USAGE_STATUS.noSource, plan: typeof plan === 'string' ? plan : null, windows: [] };
 }
 
 function field(value: unknown, key: string): unknown {

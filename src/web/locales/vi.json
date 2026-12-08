@@ -167,6 +167,7 @@
   "app": {
     "avatarLicense": "Avatar Micah (CC BY 4.0)",
     "brand": "QuotaHop",
+    "version": "v{{version}}",
     "copyUpdateCommand": "Chép lệnh cập nhật",
     "dismissUpdate": "Đóng thông báo cập nhật",
     "updateAvailable": "Có phiên bản mới {{latest}}, bạn đang dùng {{current}}",

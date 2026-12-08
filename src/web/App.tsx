@@ -335,6 +335,11 @@ function AppHeader() {
             <img src="/agent-hub-mark.svg" alt="" aria-hidden="true" className="size-6" />
           </div>
           <span className="text-sm font-semibold tracking-tight">{t('app.brand')}</span>
+          {h.meta && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {t('app.version', { version: h.meta.version })}
+            </span>
+          )}
         </div>
         <div className="min-w-0 flex-1 px-7">{h.ws && <WorkspaceMenu />}</div>
         <div className="flex shrink-0 items-center gap-2 pr-6">

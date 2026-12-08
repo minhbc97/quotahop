@@ -20,6 +20,8 @@ import {
 import { t } from './i18n.ts';
 import { qk } from './query.ts';
 
+const META_REFRESH_MS = 60 * 60_000;
+
 /** A message the user just sent, shown at once until the server has it (or the send fails). */
 export interface OutgoingMessage {
   key: string;
@@ -82,7 +84,8 @@ export function HubProvider({ children }: { children: ReactNode }) {
   const terminalListeners = useRef(new Set<TerminalListener>());
   const wsRef = useRef(wsId);
   wsRef.current = wsId;
-  const metaQuery = useQuery({ queryKey: qk.meta, queryFn: api.meta });
+  // Long-open tabs still learn about a release the server found after the page loaded.
+  const metaQuery = useQuery({ queryKey: qk.meta, queryFn: api.meta, refetchInterval: META_REFRESH_MS });
   const workspacesQuery = useQuery({ queryKey: qk.workspaces, queryFn: api.workspaces });
   const workspaces = workspacesQuery.data ?? [];
   const ws = workspaces.find((workspace) => workspace.id === wsId) ?? null;
