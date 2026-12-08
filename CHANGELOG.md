@@ -5,6 +5,14 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-08
+
+### Changed
+
+- Answer one agent question without closing the agent's other open questions
+- Link report items to the inbox and keep held questions listed
+- Create annotated release tags so push --follow-tags includes them
+
 ## [0.6.1] - 2026-12-07
 
 ### Changed
