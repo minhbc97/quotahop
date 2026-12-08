@@ -5,6 +5,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-08
+
+### Changed
+
+- Show npx quotahop@latest as the install command on the landing page
+- Add Cursor CLI as an agent engine
+
 ## [0.6.3] - 2026-12-08
 
 ### Changed
