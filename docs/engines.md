@@ -121,6 +121,18 @@ agy --input-format stream-json --output-format stream-json [--model <m>] [--conv
   (`RESOURCE_EXHAUSTED ... Resets in ...`).
 - Chưa đọc được context của lượt, nên session chỉ xoay theo số lượt hoặc khi nghỉ lâu.
 
+## Cursor
+
+```
+agent --print --output-format json [--model <m>] [--resume <chat>] [--add-dir <dir>] --trust --force
+```
+
+- Prompt đi qua stdin (chế độ print đọc stdin khi không có đối số prompt). Outbox và attachments thêm bằng `--add-dir`.
+- JSON kết quả chứa `result`, `session_id`, `is_error` và `usage`; nếu bản CLI không trả usage thì hub ghi 0.
+- `--trust --force` là tham số mặc định để chạy không tương tác và cho phép agent áp dụng thay đổi. Có thể sửa trong
+  **Tham số thêm** của agent. Cursor tự quản lý đăng nhập và model khả dụng.
+- Resume dùng `--resume <session_id>`. Cursor không cung cấp dữ liệu quota cho hub nên không có % sử dụng riêng.
+
 Kết quả dò CLI ở [cli-probe.md](cli-probe.md).
 
 ## OpenRouter

@@ -59,6 +59,14 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
       { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen · High' },
     ],
   },
+  [ENGINE.cursor]: {
+    label: 'Cursor',
+    defaultCommand: 'agent',
+    installUrl: 'https://cursor.com/docs/cli',
+    loginCommand: 'agent login',
+    defaultExtraArgs: '--trust --force',
+    models: [],
+  },
   [ENGINE.openrouter]: {
     label: 'OpenRouter',
     defaultCommand: '',

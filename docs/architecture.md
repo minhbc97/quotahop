@@ -31,7 +31,7 @@ Phụ thuộc một chiều: `routes` → logic (`bus`, `workflow`, `runner`) �
 | `src/server/runner.ts` | Chạy một lượt: dựng lệnh, tạo worktree nếu cần, timeout, kill cây tiến trình, lưu `runs`, chính sách reset session. |
 | `src/server/live-input.ts` | Stdin của lượt đang chạy: gửi thêm tin, theo dõi tin đã đọc, đóng khi xong. |
 | `src/server/terminal.ts` | Output của lượt gần nhất từng agent cho tab Terminal: bộ đệm có giới hạn, che token/mật khẩu. |
-| `src/server/engines/` | Adapter theo CLI (`claude`, `codex`, `custom`) và `catalog.ts` (tên, lệnh mặc định, model, kiểm tra PATH). |
+| `src/server/engines/` | Adapter theo CLI (`claude`, `codex`, `antigravity`, `cursor`, `custom`) và `catalog.ts` (tên, lệnh mặc định, model, kiểm tra PATH). |
 | `src/server/workflow.ts` | Engine task / workflow: bắt đầu bước, agent báo xong, duyệt / trả lại, trả lời, lịch cron. |
 | `src/server/preamble.ts` | Lời dặn lượt đầu của session: vai trò, mục tiêu, team, cách dùng outbox, quy tắc. |
 | `src/server/reports.ts` | Báo cáo ngày, sprint, tháng: tính kỳ, đếm số liệu, chốt theo giờ, nhờ agent viết nhận xét. |

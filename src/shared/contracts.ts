@@ -14,6 +14,7 @@ export const ENGINE = {
   claude: 'claude',
   codex: 'codex',
   antigravity: 'antigravity',
+  cursor: 'cursor',
   openrouter: 'openrouter',
   custom: 'custom',
 } as const;
@@ -28,7 +29,7 @@ export const RESET_POLICY = { never: 'never', turns: 'turns', context: 'context'
 export type ResetPolicy = ValueOf<typeof RESET_POLICY>;
 export const RESET_POLICIES = Object.values(RESET_POLICY);
 /** Engines an agent can fall back to: CLIs with their own plan, files and outbox (not text-only or custom). */
-export const FALLBACK_ENGINES: readonly Engine[] = [ENGINE.claude, ENGINE.codex, ENGINE.antigravity];
+export const FALLBACK_ENGINES: readonly Engine[] = [ENGINE.claude, ENGINE.codex, ENGINE.antigravity, ENGINE.cursor];
 /** Default context size (tokens) at which the hub writes a handoff note and starts a fresh session. */
 export const DEFAULT_CONTEXT_LIMIT = 100_000;
 

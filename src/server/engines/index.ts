@@ -3,6 +3,7 @@ import type { EngineAdapter } from './types.ts';
 import { claude } from './claude.ts';
 import { codex } from './codex.ts';
 import { antigravity } from './antigravity.ts';
+import { cursor } from './cursor.ts';
 import { custom } from './custom.ts';
 import { openrouter } from './openrouter.ts';
 
@@ -12,6 +13,7 @@ const adapters: Partial<Record<Agent['engine'], EngineAdapter>> = {
   claude,
   codex,
   antigravity,
+  cursor,
   openrouter,
   custom,
 };

@@ -6,7 +6,7 @@
 
 ![Trang chủ QuotaHop: mỗi agent ngồi một bàn trong văn phòng nhìn từ trên xuống](site/assets/home.png)
 
-QuotaHop là giao diện web tự host cho các agent CLI bạn đang dùng (**Claude Code**, **Codex**, **Antigravity** hoặc lệnh tùy chỉnh). Hub giúp giảm lãng phí token nền và giữ công việc chạy tiếp khi chạm giới hạn quota 5 giờ:
+QuotaHop là giao diện web tự host cho các agent CLI bạn đang dùng (**Claude Code**, **Codex**, **Antigravity**, **Cursor** hoặc lệnh tùy chỉnh). Hub giúp giảm lãng phí token nền và giữ công việc chạy tiếp khi chạm giới hạn quota 5 giờ:
 
 - **Giảm ~80% token nền cho Claude Code (Chế độ gọn)**: Mặc định `claude -p` nạp toàn bộ plugin, hook, skill và MCP ở cấp user (~49k token mỗi lần gọi). Chế độ gọn truyền `--strict-mcp-config`, `--setting-sources project,local` và chỉ giữ tool cốt lõi (~10k token), kèm chọn bật MCP riêng cho từng agent trên cả Claude Code và Codex.
 - **Tự động chuyển engine khi hết quota 5 giờ**: Đọc hạn mức trực tiếp từ từng CLI. Khi Claude, Codex hay Antigravity chạm ngưỡng bạn đặt, hub tự viết **sổ bàn giao (handoff)** và chuyển sang engine dự phòng — giữ nguyên git worktree của task — hoặc tạm giữ việc tới giờ reset.

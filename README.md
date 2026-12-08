@@ -10,7 +10,7 @@
 
 ![QuotaHop home screen: each agent at a desk in a top-down office](site/assets/home.png)
 
-QuotaHop is a self-hosted local web UI for the agent CLIs you already pay for (**Claude Code**, **Codex**, **Antigravity**, or any custom command). It stops your agents from burning through subscriptions on bloated context and keeps work moving when a 5-hour quota runs out:
+QuotaHop is a self-hosted local web UI for the agent CLIs you already pay for (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, or any custom command). It stops your agents from burning through subscriptions on bloated context and keeps work moving when a 5-hour quota runs out:
 
 - **~80% less Claude Code baseline overhead (Lean Mode)**: Headless `claude -p` loads user plugins, hooks, skills, and every MCP (~49k tokens per call). Lean Mode passes `--strict-mcp-config`, `--setting-sources project,local`, and core tools only (~10k tokens), with per-agent MCP selection for both Claude Code and Codex.
 - **Auto-failover on 5-hour quota limits**: Reads each CLI's usage limits. When Claude, Codex, or Antigravity hits your threshold, QuotaHop writes a **handoff note** and switches the agent to your fallback engine—keeping the task's git worktree intact—or holds work until reset.

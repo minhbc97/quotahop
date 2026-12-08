@@ -5,6 +5,7 @@ import { antigravity } from '../src/server/engines/antigravity.ts';
 import { claude } from '../src/server/engines/claude.ts';
 import { mcpToolPrefix } from '../src/server/engines/claude-mcp.ts';
 import { codexMcpArgs, codexMcpServers, rolloutContext } from '../src/server/engines/codex.ts';
+import { cursor } from '../src/server/engines/cursor.ts';
 import { q } from '../src/server/engines/types.ts';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -57,6 +58,30 @@ const agyResult = antigravity.parse(
 );
 assert.equal(agyResult.sessionId, 'conversation-1');
 assert.deepEqual(agyResult.usage, {
+  inputTokens: 20,
+  outputTokens: 4,
+  cacheWriteTokens: 0,
+  cacheReadTokens: 8,
+  costUsd: 0,
+});
+
+const cursorAgent = { ...agent, command: 'agent', model: 'auto', extraArgs: '--trust --force' };
+const cursorCommand = cursor.command(cursorAgent, { resumeId: 'chat-1', extraDirs: ['/tmp/outbox'] });
+assert.ok(cursorCommand.includes('--resume chat-1'));
+assert.ok(cursorCommand.includes('--add-dir /tmp/outbox'));
+const cursorResult = cursor.parse(
+  JSON.stringify({
+    result: 'done',
+    session_id: 'chat-1',
+    is_error: false,
+    usage: { inputTokens: 20, outputTokens: 4, cacheReadTokens: 8 },
+  }),
+  '',
+  0,
+);
+assert.equal(cursorResult.text, 'done');
+assert.equal(cursorResult.sessionId, 'chat-1');
+assert.deepEqual(cursorResult.usage, {
   inputTokens: 20,
   outputTokens: 4,
   cacheWriteTokens: 0,
