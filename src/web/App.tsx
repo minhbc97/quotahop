@@ -253,7 +253,10 @@ function WorkspaceShell() {
                 ) : page === PAGE.workflows ? (
                   <WorkflowsPage />
                 ) : page === PAGE.reports ? (
-                  <ReportsPage />
+                  <ReportsPage
+                    openTask={(id) => openInbox(TASK_THREAD + id)}
+                    openNeeds={() => openInbox(INBOX_CHANNEL.needs)}
+                  />
                 ) : page === PAGE.agents ? (
                   agentPage ? (
                     <AgentDetail id={agentPage} />

@@ -740,6 +740,8 @@
     "noneInProgress": "Không có việc nào đang làm.",
     "noneReview": "Không có việc nào chờ bạn duyệt.",
     "noneQuestions": "Không có câu hỏi nào đang chờ bạn.",
+    "answer": "Trả lời",
+    "answered": "Đã trả lời",
     "byAgent": "Theo agent",
     "noTurns": "Không có lượt chạy nào trong kỳ.",
     "turnsCount_other": "{{count}} lượt",

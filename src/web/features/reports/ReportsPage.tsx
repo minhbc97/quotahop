@@ -15,7 +15,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useHub } from '@/lib/hub';
-import { api, REPORT_KIND, REPORT_KINDS, type Report, type ReportKind, type ReportTask } from '@/lib/api';
+import {
+  api,
+  MESSAGE_STATUS,
+  REPORT_KIND,
+  REPORT_KINDS,
+  type Report,
+  type ReportKind,
+  type ReportQuestion,
+  type ReportTask,
+} from '@/lib/api';
 import { qk } from '@/lib/query';
 import { i18n, t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -30,7 +39,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Markdown } from '@/components/Markdown';
-import { AgentAvatar, Caption, ConfirmButton, Empty, PageHeading, SectionTitle } from '@/components/shared';
+import { AgentAvatar, ConfirmButton, Empty, PageHeading, SectionTitle } from '@/components/shared';
 import { ReportSettingsDialog } from './ReportSettingsDialog';
 
 const ALL = 'all';
@@ -90,7 +99,12 @@ function periodText(report: Report): string {
   return report.kind === REPORT_KIND.daily ? end : `${dateText(report.periodStart)} – ${end}`;
 }
 
-export function ReportsPage() {
+interface ReportActions {
+  openTask: (taskId: string) => void;
+  openNeeds: () => void;
+}
+
+export function ReportsPage(actions: ReportActions) {
   const h = useHub();
   const query = useReports();
   const reports = useMemo(() => query.data ?? [], [query.data]);
@@ -181,14 +195,14 @@ export function ReportsPage() {
               {visible.length === 0 && <p className="px-3 text-sm text-muted-foreground">{t('reports.noneOfKind')}</p>}
             </nav>
           </div>
-          {selected && <ReportView report={selected} />}
+          {selected && <ReportView report={selected} {...actions} />}
         </div>
       )}
     </div>
   );
 }
 
-function ReportView({ report }: { report: Report }) {
+function ReportView({ report, openTask, openNeeds }: { report: Report } & ReportActions) {
   const h = useHub();
   const { stats } = report;
   const turns = stats.agents.reduce((sum, a) => sum + a.turns, 0);
@@ -232,6 +246,22 @@ function ReportView({ report }: { report: Report }) {
           </Card>
         ))}
       </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <QuestionSection questions={stats.questions} openNeeds={openNeeds} />
+        <TaskSection
+          title={t('reports.blocked')}
+          tasks={stats.blocked}
+          empty={t('reports.noneBlocked')}
+          openTask={openTask}
+          showReason
+        />
+        <TaskSection
+          title={t('reports.review')}
+          tasks={stats.review}
+          empty={t('reports.noneReview')}
+          openTask={openTask}
+        />
+      </div>
       <Card className="gap-3 p-5">
         <div className="flex items-center gap-2">
           {writer && <AgentAvatar agent={writer} size={24} />}
@@ -246,29 +276,14 @@ function ReportView({ report }: { report: Report }) {
         )}
       </Card>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <TaskSection title={t('reports.done')} tasks={stats.done} empty={t('reports.noneDone')} />
-        <TaskSection title={t('reports.blocked')} tasks={stats.blocked} empty={t('reports.noneBlocked')} showReason />
-        <TaskSection title={t('reports.inProgress')} tasks={stats.inProgress} empty={t('reports.noneInProgress')} />
-        <TaskSection title={t('reports.review')} tasks={stats.review} empty={t('reports.noneReview')} />
+        <TaskSection title={t('reports.done')} tasks={stats.done} empty={t('reports.noneDone')} openTask={openTask} />
+        <TaskSection
+          title={t('reports.inProgress')}
+          tasks={stats.inProgress}
+          empty={t('reports.noneInProgress')}
+          openTask={openTask}
+        />
       </div>
-      <section className="grid gap-3">
-        <SectionTitle>{t('reports.questions')}</SectionTitle>
-        {stats.questions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('reports.noneQuestions')}</p>
-        ) : (
-          <ul className="grid gap-2">
-            {stats.questions.map((q) => (
-              <li key={q.id} className="rounded-lg border p-3 text-sm">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>{h.agentById(q.fromId)?.name ?? q.fromId}</span>
-                  <span>{timeText(q.createdAt)}</span>
-                </div>
-                <p className="mt-1 font-medium">{q.subject || q.body}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       <section className="grid gap-3">
         <SectionTitle>{t('reports.byAgent')}</SectionTitle>
         {stats.agents.length === 0 ? (
@@ -307,11 +322,13 @@ function TaskSection({
   title,
   tasks,
   empty,
+  openTask,
   showReason = false,
 }: {
   title: string;
   tasks: ReportTask[];
   empty: string;
+  openTask: (taskId: string) => void;
   showReason?: boolean;
 }) {
   const h = useHub();
@@ -324,20 +341,75 @@ function TaskSection({
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
         <ul className="grid grid-cols-1 gap-2">
-          {tasks.map((task) => (
-            <li key={task.id} className="rounded-lg border p-3 text-sm">
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">{task.key}</Badge>
-                <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
-                {task.assigneeId && (
-                  <span className="text-xs text-muted-foreground">{h.agentById(task.assigneeId)?.name}</span>
-                )}
-              </div>
-              {showReason && task.waitingReason && (
-                <Caption className="mt-1.5 font-normal">{task.waitingReason}</Caption>
-              )}
-            </li>
-          ))}
+          {tasks.map((task) => {
+            const assignee = h.agentById(task.assigneeId);
+            return (
+              <li key={task.id}>
+                {/* A report outlives its tasks; a deleted one has nothing to open. */}
+                <Button
+                  variant="outline"
+                  className="h-auto w-full justify-start p-3 text-left font-normal whitespace-normal"
+                  disabled={!h.tasks.some((x) => x.id === task.id)}
+                  onClick={() => openTask(task.id)}
+                >
+                  <span className="grid min-w-0 flex-1 gap-1.5">
+                    <span className="flex items-start gap-2">
+                      <Badge variant="outline">{task.key}</Badge>
+                      <span className="line-clamp-2 min-w-0 flex-1 font-medium">{task.title}</span>
+                      {assignee && <AgentAvatar agent={assignee} size={20} />}
+                    </span>
+                    {showReason && task.waitingReason && (
+                      <span className="text-xs text-muted-foreground">{task.waitingReason}</span>
+                    )}
+                  </span>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function QuestionSection({ questions, openNeeds }: { questions: ReportQuestion[]; openNeeds: () => void }) {
+  const h = useHub();
+  return (
+    <section className="grid grid-cols-1 content-start gap-3">
+      <SectionTitle>
+        {t('reports.questions')} <span className="font-normal text-muted-foreground">({questions.length})</span>
+      </SectionTitle>
+      {questions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('reports.noneQuestions')}</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-2">
+          {questions.map((q) => {
+            // The report is a snapshot; the hub keeps every held message loaded, so a missing one was answered.
+            const isOpen = h.messages.some((m) => m.id === q.id && m.status === MESSAGE_STATUS.held);
+            const sender = h.agentById(q.fromId);
+            return (
+              <li key={q.id} className="grid gap-1.5 rounded-lg border p-3 text-sm">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {sender && <AgentAvatar agent={sender} size={20} />}
+                  <span className="font-medium text-foreground">{sender?.name ?? q.fromId}</span>
+                  <span className="flex-1">{timeText(q.createdAt)}</span>
+                  {isOpen ? (
+                    <Button size="sm" onClick={openNeeds}>
+                      <MessageCircleQuestion />
+                      {t('reports.answer')}
+                    </Button>
+                  ) : (
+                    <Badge variant="secondary">
+                      <CircleCheck />
+                      {t('reports.answered')}
+                    </Badge>
+                  )}
+                </div>
+                {q.subject && <p className="font-medium">{q.subject}</p>}
+                <p className="line-clamp-3 text-muted-foreground">{q.body}</p>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

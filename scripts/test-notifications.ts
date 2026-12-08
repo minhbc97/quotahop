@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { ACT, MESSAGE_STATUS, TASK_STATUS, USER_ID, type Message, type Task } from '../src/shared/contracts.ts';
-import { NOTIFICATION_KIND, diffNotifications, type NotificationSnapshot } from '../src/web/lib/notifications.ts';
+import {
+  NOTIFICATION_KIND,
+  NOTIFICATION_ROUTE,
+  diffNotifications,
+  type NotificationSnapshot,
+} from '../src/web/lib/notifications.ts';
 
 const workspaceId = 'workspace-1';
 const agentId = 'agent-1';
@@ -75,6 +80,11 @@ assert.deepEqual(
 );
 assert.deepEqual(kinds(empty, snapshot([], [task({ status: TASK_STATUS.review })])), [NOTIFICATION_KIND.taskReview]);
 assert.deepEqual(kinds(empty, snapshot([], [task({ status: TASK_STATUS.blocked })])), [NOTIFICATION_KIND.taskBlocked]);
+assert.equal(
+  diffNotifications(empty, snapshot([], [task({ status: TASK_STATUS.blocked })]), USER_ID)[0]?.route,
+  NOTIFICATION_ROUTE.inboxNeeds,
+  'a question on a task opens Needs you, not the board',
+);
 assert.deepEqual(kinds(empty, snapshot([], [task({ status: TASK_STATUS.done })])), [NOTIFICATION_KIND.taskDone]);
 assert.deepEqual(
   kinds(empty, snapshot([message({ act: ACT.reply, toId: USER_ID, status: MESSAGE_STATUS.delivered })])),

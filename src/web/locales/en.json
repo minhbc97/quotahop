@@ -742,6 +742,8 @@
     "noneInProgress": "Nothing in progress.",
     "noneReview": "Nothing waits for your review.",
     "noneQuestions": "No questions wait for you.",
+    "answer": "Answer",
+    "answered": "Answered",
     "byAgent": "By agent",
     "noTurns": "No turns in this period.",
     "turnsCount_one": "{{count}} turn",

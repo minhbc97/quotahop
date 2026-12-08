@@ -721,13 +721,16 @@ export function getMessage(id: string): Message | undefined {
   return r ? toMessage(r) : undefined;
 }
 
+/** The latest `limit` messages, plus every held one however old: a held question or hold must never drop out of view. */
 export function listMessages(workspaceId: string, limit = 200): Message[] {
   return (
     openDb()
       .prepare(
-        'SELECT * FROM (SELECT rowid AS seq, * FROM messages WHERE workspaceId = ? ORDER BY createdAt DESC, seq DESC LIMIT ?) ORDER BY createdAt, seq',
+        `SELECT rowid AS seq, * FROM messages WHERE workspaceId = ? AND (status = 'held' OR rowid IN (
+           SELECT rowid FROM messages WHERE workspaceId = ? ORDER BY createdAt DESC, rowid DESC LIMIT ?))
+         ORDER BY createdAt, seq`,
       )
-      .all(workspaceId, limit) as Row[]
+      .all(workspaceId, workspaceId, limit) as Row[]
   ).map(toMessage);
 }
 

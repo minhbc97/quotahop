@@ -62,6 +62,11 @@ db.createMessage({
   status: MESSAGE_STATUS.held,
 });
 
+// An open question stays listed for the inbox however much mail came after it.
+db.createMessage({ workspaceId: ws.id, fromId: pm.id, toId: USER_ID, act: ACT.inform, body: 'later' });
+assert.ok(db.listMessages(ws.id, 1).some((m) => m.body === 'Merge?'));
+assert.equal(db.listMessages(ws.id, 1).length, 2);
+
 const settingsError = (reportsInput: unknown) => {
   try {
     validation.settingsFields({ reports: reportsInput }, ws.id);

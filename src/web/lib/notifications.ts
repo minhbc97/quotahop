@@ -118,7 +118,8 @@ export function diffNotifications(
       kind,
       title: shortText(task.title),
       body: shortText(taskAgentName(next, task)),
-      route: NOTIFICATION_ROUTE.tasks,
+      // Review and blocked tasks are answered from "Needs you"; only a done task belongs on the board.
+      route: kind === NOTIFICATION_KIND.taskDone ? NOTIFICATION_ROUTE.tasks : NOTIFICATION_ROUTE.inboxNeeds,
     });
   }
 
