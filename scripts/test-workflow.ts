@@ -589,6 +589,10 @@ db.deleteAgent(coster.id);
 
 // Out of quota: the message is held until the engine's reset instead of failing, then runs by itself.
 const availability = await import('../src/server/availability.ts');
+assert.ok(
+  availability.quotaRetryAt("You've hit your 5-hour limit · resets 1:40pm")! > Date.now(),
+  'recognizes Claude time-window quota messages',
+);
 process.env.FAKE_CODEX_QUOTA = '1';
 const quotaMsg = bus.sendFromUser(ws.id, 'coder', 'during the outage');
 for (let i = 0; i < 50 && db.getMessage(quotaMsg.id)!.status !== MESSAGE_STATUS.held; i++) {

@@ -66,7 +66,7 @@ const RESETS_IN = /Resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i;
 /** Claude Code's own wording: `Claude AI usage limit reached|<unix seconds>`. */
 const CLAUDE_RESET = /usage limit reached\|(\d{10})/i;
 const QUOTA_ERROR =
-  /RESOURCE_EXHAUSTED|usage limit|rate[ _-]?limit|quota (?:reached|exceeded)|hit your (?:usage )?limit|limit reached/i;
+  /RESOURCE_EXHAUSTED|usage limit|rate[ _-]?limit|quota (?:reached|exceeded)|hit your (?:[\w-]+ )?(?:usage )?limit|limit reached/i;
 
 /**
  * Whether a failed turn's text is a plan or rate limit rather than a real failure.
