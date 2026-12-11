@@ -31,6 +31,7 @@ const claude = parseClaudeUsageLine(
       },
     },
   }),
+  Date.UTC(2026, 10, 20, 3, 0, 0),
 );
 assert.deepEqual(claude, {
   status: 'ok',
@@ -41,6 +42,15 @@ assert.deepEqual(claude, {
   ],
 });
 assert.equal(parseClaudeUsageLine('{"type":"system"}'), null);
+// A stale 100% whose reset time has passed reads as an empty window, not as still full.
+const staleClaude = parseClaudeUsageLine(
+  JSON.stringify({
+    type: 'control_response',
+    response: { response: { rate_limits: { five_hour: { utilization: 100, resets_at: '2026-11-20T06:40:00Z' } } } },
+  }),
+  Date.UTC(2026, 10, 20, 6, 41, 0),
+);
+assert.deepEqual(staleClaude?.windows, [{ window: 'session', usedPercent: 0, resetsAt: null }]);
 assert.equal(parseClaudeUsageLine('not json'), null);
 
 const now = Date.UTC(2026, 10, 20, 3, 0, 0);

@@ -99,7 +99,7 @@ function readClaude(command: string): Promise<Reading> {
 }
 
 /** One stdout line of `claude --output-format stream-json`; null until the usage answer arrives. */
-export function parseClaudeUsageLine(line: string): Reading | null {
+export function parseClaudeUsageLine(line: string, now = Date.now()): Reading | null {
   let msg: unknown;
   try {
     msg = JSON.parse(line);
@@ -110,8 +110,8 @@ export function parseClaudeUsageLine(line: string): Reading | null {
   if (field(msg, 'type') !== 'control_response' || !response) return null;
   const limits = field(response, 'rate_limits');
   const windows = [
-    claudeWindow(field(limits, 'five_hour'), LIMIT_WINDOW.session),
-    claudeWindow(field(limits, 'seven_day'), LIMIT_WINDOW.week),
+    claudeWindow(field(limits, 'five_hour'), LIMIT_WINDOW.session, now),
+    claudeWindow(field(limits, 'seven_day'), LIMIT_WINDOW.week, now),
   ].filter((w): w is UsageWindow => w !== null);
   const plan = field(response, 'subscription_type');
   return {
@@ -121,11 +121,14 @@ export function parseClaudeUsageLine(line: string): Reading | null {
   };
 }
 
-function claudeWindow(raw: unknown, window: UsageWindow['window']): UsageWindow | null {
+/** Claude can keep answering a window's old utilization after its reset time; past that time the window is empty. */
+function claudeWindow(raw: unknown, window: UsageWindow['window'], now: number): UsageWindow | null {
   const used = field(raw, 'utilization');
   if (typeof used !== 'number') return null;
   const resetsAt = field(raw, 'resets_at');
-  return { window, usedPercent: used, resetsAt: typeof resetsAt === 'string' ? resetsAt : null };
+  if (typeof resetsAt !== 'string') return { window, usedPercent: used, resetsAt: null };
+  if (Date.parse(resetsAt) <= now) return { window, usedPercent: 0, resetsAt: null };
+  return { window, usedPercent: used, resetsAt };
 }
 
 /** Codex writes its plan limits into every session log; the newest one is the current reading. */
