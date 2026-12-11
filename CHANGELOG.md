@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-11
+
+### Changed
+
+- Send task results to the agent that handed the task out
+
 ## [0.6.8] - 2026-12-11
 
 ### Changed
