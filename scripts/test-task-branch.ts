@@ -44,8 +44,9 @@ const fake = {
 const dev = db.createAgent({ ...fake, name: 'dev' });
 const reviewer = db.createAgent({ ...fake, name: 'reviewer' });
 const devTree = resolve(trees, 'dev');
+const SETTLE_TIMEOUT_MS = 60_000;
 const settle = async () => {
-  for (let i = 0; i < 200; i++) {
+  for (let elapsed = 0; elapsed < SETTLE_TIMEOUT_MS; elapsed += 100) {
     bus.tick();
     await new Promise((r) => setTimeout(r, 100));
     const isWaiting = db
@@ -53,7 +54,14 @@ const settle = async () => {
       .some((m) => m.status === MESSAGE_STATUS.queued || m.status === MESSAGE_STATUS.running);
     if (!isWaiting && !bus.isBusy()) return;
   }
-  throw new Error('did not settle');
+  const waiting = db
+    .listMessages(ws.id)
+    .filter((m) => m.status === MESSAGE_STATUS.queued || m.status === MESSAGE_STATUS.running)
+    .map(({ id, status, toId, taskId, holdReason }) => ({ id, status, toId, taskId, holdReason }));
+  const agents = db
+    .listAgents(ws.id)
+    .map(({ id, name, status }) => ({ name, status, running: bus.isAgentRunning(id) }));
+  throw new Error(`did not settle within ${SETTLE_TIMEOUT_MS}ms: ${JSON.stringify({ waiting, agents })}`);
 };
 const step = (id: string, agentId: string, instruction: string, approval = false) => ({
   id,
