@@ -814,6 +814,17 @@ export function sessionMail(agentId: string, sessionId: string): Message[] {
 }
 
 /** Whether the agent was ever given mail about the task in a turn. */
+/** The agent that last asked `workerId` to work on the task; null when only the human, the hub or a schedule did. */
+export function lastRequester(taskId: string, workerId: string): string | null {
+  const row = openDb()
+    .prepare(
+      `SELECT fromId FROM messages WHERE taskId = ? AND toId = ? AND act = 'request' AND fromId NOT IN (?, ?)
+       ORDER BY createdAt DESC, rowid DESC LIMIT 1`,
+    )
+    .get(taskId, workerId, USER_ID, HUB_ID) as { fromId: string } | undefined;
+  return row?.fromId ?? null;
+}
+
 export function wasMailedTask(agentId: string, taskId: string): boolean {
   return !!openDb()
     .prepare('SELECT 1 FROM messages WHERE toId = ? AND taskId = ? AND runId IS NOT NULL LIMIT 1')

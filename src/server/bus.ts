@@ -39,6 +39,7 @@ import {
   updateAgent,
   updateTask,
   wasMailedTask,
+  lastRequester,
   type Act,
   type Agent,
   type Message,
@@ -185,7 +186,8 @@ function scanOutbox(agent: Agent, parentId: string | null): OutboxResult {
       if (task && v.act === ACT.done) {
         const isComplete = agentDone(task, agent.id, v.body);
         // A "done" addressed to the delegator already carries the result.
-        if (isComplete && v.toId !== task.createdBy) reportToDelegator(task, agent, v.body || v.subject, parentId);
+        if (isComplete && v.toId !== delegatorOf(task, agent))
+          reportToDelegator(task, agent, v.body || v.subject, parentId);
       }
       if (task && v.act === ACT.needsHuman) agentAsks(task, v.body || v.subject);
     }
@@ -226,6 +228,14 @@ function loopHoldReason(parentId: string | null, ws: Workspace): string | null {
 }
 
 /**
+ * Whoever handed the worker this task waits for its result: a card filed by one agent (e.g. a tester) and assigned
+ * by the lead must report to the lead, or the lead never hears and the team stalls.
+ */
+function delegatorOf(task: Task, worker: Agent): string {
+  return lastRequester(task.id, worker.id) ?? task.createdBy;
+}
+
+/**
  * The agent that delegated a task is not running while it is done, so the result has to wake it up.
  * Sent as the worker, not the hub: hub mail starts a new chain, which would hide delegation loops from the loop guard.
  */
@@ -236,7 +246,7 @@ function reportToDelegator(
   parentId: string | null,
   subject = `${task.key} done · ${task.title}`,
 ) {
-  const delegator = getAgent(task.createdBy);
+  const delegator = getAgent(delegatorOf(task, worker));
   if (!delegator || delegator.id === worker.id) return; // created by the human or a schedule, or since deleted
   const stopped = loopHoldReason(parentId, getWorkspace(task.workspaceId)!);
   const msg = createMessage({

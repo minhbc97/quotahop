@@ -411,6 +411,21 @@ const direct = db.createTask({
 workerDone('lead', direct.key);
 await settle(delegation.id);
 assert.equal(reports().length, 2, 'only the message the worker wrote');
+// A card another agent filed (e.g. a tester's bug) reports to the lead that handed it out, not to its filer.
+const tester = db.createAgent({ ...fake, workspaceId: delegation.id, name: 'tester', paused: true });
+const filed = db.createTask({ workspaceId: delegation.id, title: 'filed bug', createdBy: tester.id });
+writeFileSync(
+  resolve(outboxDir(delegator.id), 'assign.json'),
+  JSON.stringify({ to: 'worker', act: 'request', task: filed.key, body: 'fix it' }),
+);
+await settle(delegation.id);
+assert.equal(db.getTask(filed.id)!.status, TASK_STATUS.done);
+assert.ok(
+  reports().some((m) => m.taskId === filed.id),
+  'the lead hears the result',
+);
+assert.ok(!db.listMessages(delegation.id).some((m) => m.taskId === filed.id && m.toId === tester.id));
+db.deleteAgent(tester.id);
 // A worker that ends its task turn without writing to its outbox still wakes the delegator, with its reply.
 writeFileSync(
   resolve(outboxDir(delegator.id), 'silent.json'),

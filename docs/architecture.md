@@ -90,7 +90,8 @@ Xử lý của hub:
   *Mesh*: các cặp trong `directPairs` được nhắn thẳng.
 - `done` + `task`: báo xong bước hiện tại (`agentDone`); `done` cũng bỏ session khi agent không còn việc dở. Task do agent khác giao
   (`"task":"new"`) xong thì hub tự gửi kết quả cho người giao dưới tên agent làm, nên vẫn tính vào loop guard.
-  `done` gửi thẳng cho người giao thì không gửi thêm.
+  Người giao là agent gửi `request` kèm task cho agent làm gần nhất; không có thì là người tạo task (thẻ do tester tạo
+  nhưng Lead giao thì kết quả về Lead). `done` gửi thẳng cho người giao thì không gửi thêm.
 - Header tin gửi cho agent có key task (`task: T-12`) khi tin thuộc một task.
 - `needs_human` + `task`: task chuyển `blocked` kèm câu hỏi.
 
