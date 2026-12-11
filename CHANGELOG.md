@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-11
+
+### Changed
+
+- Tell agents not to wait for teammates inside a turn
+
 ## [0.6.7] - 2026-12-11
 
 ### Changed
