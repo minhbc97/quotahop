@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-11
+
+### Changed
+
+- Fix fallback for time-window quota errors
+
 ## [0.6.5] - 2026-12-08
 
 ### Changed
