@@ -1,4 +1,4 @@
-import { ENGINE, ROUTING } from '../shared/contracts.ts';
+import { ENGINE, ROUTING, TASK_STATUSES } from '../shared/contracts.ts';
 import type { Agent, Message, Task, Workspace } from './db.ts';
 
 /** A brief file's text, or null when it is missing or over the inline budget and the agent must read it itself. */
@@ -84,11 +84,30 @@ export function preamble(
     '- Never ask a teammate to switch branches, check out commits or commit: the hub saves and moves task code between folders.',
     '- Ask the human with act needs_human (to "user") and the task key when you are blocked.',
     '  When the answer is a pick from a few choices, add "options":["choice A","choice B"] (2-6 short choices); the human can click one or still reply freely.',
+    ...(agent.isOrchestrator ? ['', ...hubApiLines(ws)] : []),
     '',
     'Rules: never run git push, merge or rebase. Never print or store credentials, tokens or .env contents.',
   ]
     .filter((l) => l !== '')
     .join('\n');
+}
+
+/**
+ * The lead runs the team, so it may shape it through the hub's own API; without this it never learned the endpoints.
+ * Flags that decide what an agent may do on the machine stay with the human.
+ */
+function hubApiLines(ws: Workspace): string[] {
+  const w = `/api/workspaces/${ws.id}`;
+  return [
+    'Hub API (lead only): JSON over HTTP at the URL in the HUB_URL environment variable ($env:HUB_URL in PowerShell),' +
+      ` e.g. curl -s "$HUB_URL${w}/agents".`,
+    `- Agents: GET ${w}/agents; POST ${w}/agents {"name","role","goal","engine","model"};`,
+    '  PATCH /api/agents/<id> {"role"|"goal"|"paused"}; POST /api/agents/<id>/new-session so a changed role applies now.',
+    `- Tasks: GET ${w}/tasks; PATCH /api/tasks/<id> {"title"|"body"|"assigneeId"|"status"}, status one of ${TASK_STATUSES.join(', ')}.`,
+    `- Workflows: GET ${w}/workflows; PATCH /api/workflows/<id>; POST /api/workflows/<id>/run {"title","body"}.`,
+    "- Ask the user first (needs_human) before deleting anything, and before setting or changing an agent's engine flags:",
+    '  command, extraArgs, fallbackExtraArgs, allowedCommands, mcpServers, isolation or cwd. They decide what it may do on this machine.',
+  ];
 }
 
 export interface AttachmentFile {

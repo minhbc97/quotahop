@@ -33,7 +33,7 @@ Phụ thuộc một chiều: `routes` → logic (`bus`, `workflow`, `runner`) �
 | `src/server/terminal.ts` | Output của lượt gần nhất từng agent cho tab Terminal: bộ đệm có giới hạn, che token/mật khẩu. |
 | `src/server/engines/` | Adapter theo CLI (`claude`, `codex`, `antigravity`, `cursor`, `custom`) và `catalog.ts` (tên, lệnh mặc định, model, kiểm tra PATH). |
 | `src/server/workflow.ts` | Engine task / workflow: bắt đầu bước, agent báo xong, duyệt / trả lại, trả lời, lịch cron. |
-| `src/server/preamble.ts` | Lời dặn lượt đầu của session: vai trò, mục tiêu, team, cách dùng outbox, quy tắc. |
+| `src/server/preamble.ts` | Lời dặn lượt đầu của session: vai trò, mục tiêu, team, cách dùng outbox, quy tắc. Riêng Lead Agent được dặn thêm các API của hub (agent, task, workflow) để tự sửa role, tạo agent; đổi tham số engine hay xoá thì phải hỏi người. |
 | `src/server/reports.ts` | Báo cáo ngày, sprint, tháng: tính kỳ, đếm số liệu, chốt theo giờ, nhờ agent viết nhận xét. |
 | `src/server/cron.ts` | Bộ đọc cron 5 trường (`*`, danh sách, khoảng, bước). |
 | `src/server/db.ts` | Schema, migration cộng cột, mọi truy vấn SQL. |

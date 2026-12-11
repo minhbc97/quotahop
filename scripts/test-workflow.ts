@@ -672,6 +672,10 @@ db.deleteWorkspace(movingWs.id);
 const { preamble } = await import('../src/server/preamble.ts');
 const lead = db.getAgent(writer.id)!;
 assert.ok(preamble(lead, team(), db.getWorkspace(ws.id)!, 'outbox').includes('Your goal:\nship weekly posts'));
+// Only the lead learns the hub API it may use to shape the team.
+assert.ok(preamble(lead, team(), db.getWorkspace(ws.id)!, 'outbox').includes(`/api/workspaces/${ws.id}/agents`));
+const member = team().find((a) => !a.isOrchestrator)!;
+assert.ok(!preamble(member, team(), db.getWorkspace(ws.id)!, 'outbox').includes('Hub API'));
 // A fresh session carries the handoff note, inlined briefs and open tasks instead of rediscovering them.
 const openTask = db.createTask({ workspaceId: ws.id, title: 'carried task', assigneeId: writer.id });
 const carried = preamble({ ...lead, handoff: 'pick up T-9' }, team(), db.getWorkspace(ws.id)!, 'outbox', {
