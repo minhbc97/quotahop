@@ -256,6 +256,7 @@ function reportToDelegator(
 
 /** Longest reply forwarded when a worker ends a task turn without reporting. */
 const MAX_SILENT_REPLY_CHARS = 4000;
+const MAX_RESTART_LINE_CHARS = 120;
 
 /**
  * A worker that ends a turn on its task without writing to its outbox (it only answered the human) leaves the
@@ -658,7 +659,41 @@ async function recover() {
   const interrupted = failInterrupted();
   for (const m of interrupted)
     await saveInterruptedWork(m).catch((err: unknown) => console.error('could not save interrupted work', err));
-  for (const m of interrupted) blockTaskOnFailure(m, m.toId, m.holdReason ?? '');
+  for (const ws of listWorkspaces()) {
+    const cut = interrupted.filter((m) => m.workspaceId === ws.id);
+    if (!cut.length) continue;
+    const lead = listAgents(ws.id).find((a) => a.isOrchestrator);
+    if (lead) briefLeadAfterRestart(lead, cut);
+    else for (const m of cut) blockTaskOnFailure(m, m.toId, m.holdReason ?? '');
+  }
+}
+
+/**
+ * A restart (machine off, hub closed) cuts turns off. With nobody told, the team sat idle until the human
+ * noticed; the lead gets the list instead and sends the work again once it has checked each task.
+ */
+function briefLeadAfterRestart(lead: Agent, interrupted: Message[]) {
+  const lines = interrupted.map((m) => {
+    const agentName = getAgent(m.toId)?.name ?? m.toId;
+    const task = m.taskId ? getTask(m.taskId) : undefined;
+    const what = (m.subject || m.body).replace(/\s+/g, ' ').slice(0, MAX_RESTART_LINE_CHARS);
+    return `- ${agentName}${task ? ` on ${task.key}` : ''}: ${what}`;
+  });
+  const msg = createMessage({
+    workspaceId: lead.workspaceId,
+    fromId: HUB_ID,
+    toId: lead.id,
+    act: ACT.request,
+    subject: `Hub restarted: ${interrupted.length} turn(s) cut off`,
+    body:
+      'The hub restarted (machine or hub was shut down) and cut off these turns. Their messages are marked failed; ' +
+      'any half-done edits are saved on the task branch.\n\n' +
+      lines.join('\n') +
+      '\n\nCheck the state of each task, then send the work again to the agent (with its taskId), or redo your own. ' +
+      'Tell the user only if something looks broken.',
+    urgent: true,
+  });
+  emit({ type: 'message', workspaceId: lead.workspaceId, id: msg.id });
 }
 
 /** Human asks to run a failed message again (after a crash, timeout or CLI error). */

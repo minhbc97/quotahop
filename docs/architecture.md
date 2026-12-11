@@ -142,7 +142,9 @@ chuỗi dài nhất trong lô để loop guard không bị đếm lại.
 ## Khôi phục và độ bền
 
 - Hub khởi động lại: agent đang `working` về `idle`; tin đang chạy thành `failed` ("interrupted by hub restart")
-  và task liên quan bị block. Không tự chạy lại vì lượt dở có thể đã sửa file một nửa.
+  và không tự chạy lại vì lượt dở có thể đã sửa file một nửa (phần sửa dở được lưu vào nhánh của task). Workspace có
+  Lead Agent thì hub gửi Lead một tin khẩn liệt kê các lượt bị ngắt để Lead kiểm tra rồi giao lại, task vẫn ở `doing`;
+  không có Lead thì task bị block chờ người.
 - Timeout mỗi lượt (`turnTimeoutMin`): kill cả cây tiến trình (`taskkill /T /F` trên Windows).
 - **Dừng lượt** (`stopTurn`): kill cả cây tiến trình; tin thành `failed`, task bị block, session giữ nguyên.
 - macOS/Linux: CLI chạy trong process group riêng để kill được cả cây. Hub thoát bình thường (Ctrl+C) thì kill các CLI

@@ -70,12 +70,19 @@ const server = createServer(async (req, res) => {
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(0));
 
 openDb();
-removeAllMcpConfigs();
-pruneAttachments(referencedAttachmentIds());
-setInterval(() => pruneAttachments(referencedAttachmentIds()), PRUNE_INTERVAL_MS).unref();
-startBus();
+// A second hub on the same data (started twice, e.g. at logon and by hand) must stop before its restart recovery,
+// which would end the running hub's CLIs and fail its turns.
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'EADDRINUSE') throw err;
+  console.error(`port ${PORT} is already in use: another hub is running, so this one exits`);
+  process.exit(1);
+});
 // Loopback only: the hub runs commands on this machine.
 server.listen(PORT, '127.0.0.1', () => {
+  removeAllMcpConfigs();
+  pruneAttachments(referencedAttachmentIds());
+  setInterval(() => pruneAttachments(referencedAttachmentIds()), PRUNE_INTERVAL_MS).unref();
+  startBus();
   console.log(`quotahop ${PROD ? '(prod)' : '(dev)'} on http://127.0.0.1:${PORT}`);
   void checkForUpdate();
 });

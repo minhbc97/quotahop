@@ -214,4 +214,4 @@ Lượt chạy xong không có thông báo riêng vì quá thường xuyên; k�
 | Tin "gửi thất bại" | Đọc lý do và câu trả lời lỗi của agent trong kênh của nó; sửa rồi bấm **Thử lại**. |
 | Agent nhắn mà không ai nhận | File lỗi nằm ở `data/outbox/<agentId>/rejected/` kèm file `.error.txt` giải thích. |
 | Codex treo trên Windows | Xem [engines.md](engines.md#codex). |
-| Hub tắt giữa chừng | Lượt dở thành *gửi thất bại* ("interrupted by hub restart"); bấm Thử lại sau khi kiểm tra thay đổi dở dang. |
+| Hub tắt giữa chừng | Lượt dở thành *gửi thất bại* ("interrupted by hub restart"). Có Lead Agent thì hub báo Lead danh sách lượt bị ngắt để Lead tự giao lại; không có thì bấm Thử lại sau khi kiểm tra thay đổi dở dang. |

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { ENGINE, ISOLATION, MESSAGE_STATUS, TASK_STATUS, TRIGGER_KIND } from '../src/shared/contracts.ts';
+import { ENGINE, HUB_ID, ISOLATION, MESSAGE_STATUS, TASK_STATUS, TRIGGER_KIND } from '../src/shared/contracts.ts';
 
 // Keep the throwaway git repo outside the workspace so IDE/dev watchers never lock `.git/index` or `HEAD` on Windows.
 const dataDir = mkdtempSync(join(tmpdir(), 'agent-hub-task-branch-'));
@@ -246,6 +246,8 @@ const moved = interruptedTurn('moved', reviewer, reviewerTree);
 await enterTask(repo, reviewerTree, 'reviewer', moved.task);
 git(reviewerTree, 'checkout', '-q', '--detach', git(repo, 'rev-list', '--max-parents=0', 'HEAD'));
 writeFileSync(resolve(reviewerTree, 'stray.txt'), 'stray\n');
+// Paused, so the restart brief below stays queued instead of starting a lead turn mid-test.
+db.updateAgent(lead.id, { paused: true });
 bus.startBus(60_000);
 for (let i = 0; i < 100 && !(await taskChanges(repo, db.getTask(kept.task.id)!))?.files.length; i++)
   await new Promise((r) => setTimeout(r, 100));
@@ -255,7 +257,15 @@ assert.deepEqual(
   ['half.txt'],
 );
 assert.deepEqual((await taskChanges(repo, db.getTask(moved.task.id)!))!.files, []);
-assert.equal(db.getTask(kept.task.id)!.status, TASK_STATUS.blocked, 'the interrupted task still waits for a retry');
+// With a lead, the task keeps going and the lead is told what to send again; nobody waits on the human.
+assert.equal(db.getTask(kept.task.id)!.status, TASK_STATUS.doing, 'the lead, not the human, picks it up');
+const brief = db
+  .listMessages(ws.id)
+  .find((m) => m.fromId === HUB_ID && m.toId === lead.id && m.subject.startsWith('Hub restarted'));
+assert.ok(brief, 'the lead hears about the restart');
+assert.match(brief.body, new RegExp(`dev on ${kept.task.key}: kept`));
+assert.match(brief.body, new RegExp(`reviewer on ${moved.task.key}: moved`));
+db.updateAgent(lead.id, { paused: false });
 
 // A lock left by a killed git command no longer blocks the worktree; a fresh one may be live and is kept.
 const lockTask = db.createTask({ workspaceId: ws.id, title: 'lock', assigneeId: dev.id });
