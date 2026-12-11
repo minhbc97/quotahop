@@ -1,7 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ENGINE, ENGINES, type Engine, type EngineInfo, type EngineModel } from '../../shared/contracts.ts';
+import {
+  ENGINE,
+  ENGINES,
+  type Engine,
+  type EngineArgPreset,
+  type EngineInfo,
+  type EngineModel,
+} from '../../shared/contracts.ts';
 import { DATA_DIR } from '../db.ts';
 import { OPENROUTER_API_KEY_ENV } from './openrouter.ts';
 
@@ -21,6 +28,10 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     loginCommand: 'claude',
     // Headless turns cannot answer permission prompts.
     defaultExtraArgs: '--permission-mode acceptEdits',
+    argPresets: [
+      { id: 'claudeAcceptEdits', args: '--permission-mode acceptEdits', group: 'permission' },
+      { id: 'claudeBypass', args: '--permission-mode bypassPermissions', group: 'permission' },
+    ],
     models: [
       { id: 'claude-fable-5-2', label: 'Fable 5.2' },
       { id: 'claude-opus-5-5', label: 'Opus 5.5' },
@@ -38,6 +49,14 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     // one works without setup. Set per agent so the user's global ~/.codex/config.toml stays untouched.
     defaultExtraArgs:
       '-c sandbox_mode="workspace-write"' + (process.platform === 'win32' ? ' -c windows.sandbox="unelevated"' : ''),
+    argPresets: [
+      { id: 'codexWorkspaceWrite', args: '-c sandbox_mode="workspace-write"', group: 'sandbox' },
+      { id: 'codexFullAccess', args: '-c sandbox_mode="danger-full-access"', group: 'sandbox' },
+      ...(process.platform === 'win32'
+        ? [{ id: 'codexUnelevated', args: '-c windows.sandbox="unelevated"' } satisfies EngineArgPreset]
+        : []),
+      { id: 'codexNoPlugins', args: '--disable plugins' },
+    ],
     models: [
       { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
@@ -52,6 +71,10 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     // The first run asks for a Google sign-in; there is no separate login command.
     loginCommand: 'agy',
     defaultExtraArgs: '--mode accept-edits',
+    argPresets: [
+      { id: 'agyAcceptEdits', args: '--mode accept-edits', group: 'permission' },
+      { id: 'agySkipPermissions', args: '--dangerously-skip-permissions', group: 'permission' },
+    ],
     models: [
       { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon · Medium' },
       { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon · High' },
@@ -65,6 +88,11 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     installUrl: 'https://cursor.com/docs/cli',
     loginCommand: 'agent login',
     defaultExtraArgs: '--trust --force',
+    argPresets: [
+      { id: 'cursorTrust', args: '--trust' },
+      { id: 'cursorForce', args: '--force' },
+      { id: 'cursorApproveMcps', args: '--approve-mcps' },
+    ],
     models: [],
   },
   [ENGINE.openrouter]: {
@@ -74,6 +102,7 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     installUrl: null,
     loginCommand: null,
     models: [],
+    argPresets: [],
   },
   [ENGINE.custom]: {
     label: 'Custom',
@@ -82,6 +111,7 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     installUrl: null,
     loginCommand: null,
     models: [],
+    argPresets: [],
   },
 };
 
@@ -100,6 +130,7 @@ export function engineCatalog(supported: readonly Engine[]): EngineInfo[] {
       installed: id === ENGINE.openrouter ? null : base.defaultCommand ? isOnPath(base.defaultCommand) : null,
       configured: id === ENGINE.openrouter ? Boolean(process.env[OPENROUTER_API_KEY_ENV]?.trim()) : null,
       models: overrides[id] ?? base.models,
+      argPresets: base.argPresets,
     };
   });
 }

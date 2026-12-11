@@ -344,7 +344,7 @@ function hubHandoff(agent: Agent, ws: Workspace, why: string): SessionPatch {
   return patch;
 }
 
-/** The agent as it runs on `engine`: on a fallback it borrows that CLI's default command and flags. */
+/** The agent as it runs on `engine`: on a fallback it borrows that CLI's default command, and its own fallback flags. */
 function runsAs(agent: Agent, engine: Engine): Agent {
   if (engine === agent.engine) return agent;
   const defaults = engineDefaults(engine);
@@ -353,7 +353,8 @@ function runsAs(agent: Agent, engine: Engine): Agent {
     engine,
     model: agent.fallbackModel,
     command: defaults.defaultCommand,
-    extraArgs: defaults.defaultExtraArgs,
+    // The default flags can break on this machine (e.g. Codex's Windows sandbox), so the agent may set its own.
+    extraArgs: agent.fallbackExtraArgs.trim() || defaults.defaultExtraArgs,
     // A fallback only stands in for a while, so it starts lean (cheapest) rather than with every user plugin.
     isLean: true,
     mcpServers: [],

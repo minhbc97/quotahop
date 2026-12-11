@@ -243,7 +243,16 @@ export function agentFields(b: Record<string, unknown>, workspaceId: string, cur
     out.name = name;
   }
   const text = (
-    k: 'role' | 'goal' | 'model' | 'command' | 'extraArgs' | 'cwd' | 'avatarSeed' | 'fallbackModel',
+    k:
+      | 'role'
+      | 'goal'
+      | 'model'
+      | 'command'
+      | 'extraArgs'
+      | 'cwd'
+      | 'avatarSeed'
+      | 'fallbackModel'
+      | 'fallbackExtraArgs',
     max: number,
   ) => {
     if (b[k] !== undefined) out[k] = str(b[k]).slice(0, max);
@@ -254,6 +263,7 @@ export function agentFields(b: Record<string, unknown>, workspaceId: string, cur
   text('fallbackModel', 100);
   text('command', 500);
   text('extraArgs', 1000);
+  text('fallbackExtraArgs', 1000);
   text('cwd', 500);
   text('avatarSeed', 100);
   if (b.briefFiles !== undefined) {

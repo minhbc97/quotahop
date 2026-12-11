@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Agent } from '../src/shared/contracts.ts';
-import { ENGINE } from '../src/shared/contracts.ts';
+import { ENGINE, hasArgs, toggleArgPreset } from '../src/shared/contracts.ts';
 import { antigravity } from '../src/server/engines/antigravity.ts';
 import { claude } from '../src/server/engines/claude.ts';
 import { mcpToolPrefix } from '../src/server/engines/claude-mcp.ts';
@@ -41,6 +41,7 @@ const agent: Agent = {
   allowedCommands: [],
   fallbackEngine: null,
   fallbackModel: '',
+  fallbackExtraArgs: '',
   activeEngine: null,
   sessionId: null,
   turnsInSession: 0,
@@ -235,5 +236,20 @@ assert.deepEqual(
   codexMcpArgs(['atlassian'], codexServers).filter((arg) => arg !== '-c'),
   ['sonar', '"google calendar"', 'lint-bot'].map((name) => q(`mcp_servers.${name}.enabled=false`)),
 );
+
+// Arg presets: whole tokens only, and one sandbox mode at a time.
+const write = { id: 'w', args: '-c sandbox_mode="workspace-write"', group: 'sandbox' };
+const full = { id: 'f', args: '-c sandbox_mode="danger-full-access"', group: 'sandbox' };
+const noPlugins = { id: 'p', args: '--disable plugins' };
+const presets = [write, full, noPlugins];
+const start = '-c sandbox_mode="workspace-write" -c windows.sandbox="unelevated"';
+assert.equal(
+  toggleArgPreset(start, full, presets, true),
+  '-c windows.sandbox="unelevated" -c sandbox_mode="danger-full-access"',
+);
+assert.equal(toggleArgPreset(start, write, presets, false), '-c windows.sandbox="unelevated"');
+assert.equal(toggleArgPreset('', noPlugins, presets, true), '--disable plugins');
+assert.ok(!hasArgs('--disable pluginsX', noPlugins.args), 'partial token is not a match');
+assert.ok(!hasArgs('-c x=1', ''), 'empty preset never matches');
 
 console.log('Provider engine checks passed.');

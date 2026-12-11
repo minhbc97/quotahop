@@ -29,6 +29,7 @@ export {
   ENGINE,
   ENGINES,
   FALLBACK_ENGINES,
+  hasArgs,
   HUB_ID,
   isSameAgentName,
   ISOLATION,
@@ -47,6 +48,7 @@ export {
   TASK_STATUS,
   TERMINAL_KIND,
   TERMINAL_MAX_ENTRIES,
+  toggleArgPreset,
   TRIGGER_KIND,
   USAGE_STATUS,
   USER_ID,
@@ -55,6 +57,7 @@ export {
 
 export type {
   Engine,
+  EngineArgPreset,
   McpServerInput,
   McpTransport,
   AgentStatus,

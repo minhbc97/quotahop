@@ -127,6 +127,7 @@ const MIGRATIONS: [table: string, column: string, ddl: string][] = [
   ['agents', 'fallbackEngine', 'ALTER TABLE agents ADD COLUMN fallbackEngine TEXT'],
   ['agents', 'activeEngine', 'ALTER TABLE agents ADD COLUMN activeEngine TEXT'],
   ['agents', 'fallbackModel', "ALTER TABLE agents ADD COLUMN fallbackModel TEXT NOT NULL DEFAULT ''"],
+  ['agents', 'fallbackExtraArgs', "ALTER TABLE agents ADD COLUMN fallbackExtraArgs TEXT NOT NULL DEFAULT ''"],
   ['agents', 'mcpServers', "ALTER TABLE agents ADD COLUMN mcpServers TEXT NOT NULL DEFAULT '[]'"],
   ['agents', 'allowedCommands', "ALTER TABLE agents ADD COLUMN allowedCommands TEXT NOT NULL DEFAULT '[]'"],
   ['tasks', 'baseCommit', "ALTER TABLE tasks ADD COLUMN baseCommit TEXT NOT NULL DEFAULT ''"],
@@ -301,6 +302,7 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
     allowedCommands: [],
     fallbackEngine: null,
     fallbackModel: '',
+    fallbackExtraArgs: '',
     activeEngine: null,
     sessionId: null,
     turnsInSession: 0,
@@ -312,9 +314,10 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
   openDb()
     .prepare(
       `INSERT INTO agents (id, workspaceId, name, role, goal, briefFiles, engine, model, command, extraArgs,
-        isolation, cwd, isOrchestrator, tint, avatarSeed, resetPolicy, resetValue, handoff, isLean, mcpServers, allowedCommands, fallbackEngine, fallbackModel, activeEngine,
+        isolation, cwd, isOrchestrator, tint, avatarSeed, resetPolicy, resetValue, handoff, isLean, mcpServers, allowedCommands, fallbackEngine, fallbackModel, fallbackExtraArgs,
+        activeEngine,
         sessionId, turnsInSession, paused, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       agent.id,
@@ -340,6 +343,7 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
       JSON.stringify(agent.allowedCommands),
       agent.fallbackEngine,
       agent.fallbackModel,
+      agent.fallbackExtraArgs,
       agent.activeEngine,
       agent.sessionId,
       agent.turnsInSession,
@@ -383,6 +387,7 @@ const AGENT_COLUMNS = new Set([
   'allowedCommands',
   'fallbackEngine',
   'fallbackModel',
+  'fallbackExtraArgs',
   'activeEngine',
   'sessionId',
   'turnsInSession',

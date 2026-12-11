@@ -178,6 +178,8 @@ export interface Agent {
   fallbackEngine: Engine | null;
   /** Model on the fallback engine; empty = that CLI's default. */
   fallbackModel: string;
+  /** Extra CLI flags on the fallback engine; empty = that engine's default flags. */
+  fallbackExtraArgs: string;
   /** The engine the current session runs on when it is not `engine` (the agent is on its fallback). */
   activeEngine: Engine | null;
   sessionId: string | null;
@@ -373,6 +375,53 @@ export interface EngineInfo {
   /** Command the user runs once in a terminal to sign the CLI in; the hub reuses that sign-in. */
   loginCommand: string | null;
   models: EngineModel[];
+  /** Common flags the form offers as on/off choices, so nobody has to know the CLI's syntax. */
+  argPresets: EngineArgPreset[];
+}
+
+/** One flag set of an engine's CLI; the UI names it by `agents.argPreset.<id>`. */
+export interface EngineArgPreset {
+  id: string;
+  args: string;
+  /** Presets of one group exclude each other (e.g. two sandbox modes). */
+  group?: string;
+}
+
+const argTokens = (s: string) => s.split(/\s+/).filter(Boolean);
+
+function argsIndex(value: string[], args: string[]): number {
+  if (!args.length) return -1;
+  for (let i = 0; i + args.length <= value.length; i++) if (args.every((a, j) => value[i + j] === a)) return i;
+  return -1;
+}
+
+/** Whether `args` appears in `value` as whole tokens, in order. */
+export function hasArgs(value: string, args: string): boolean {
+  return argsIndex(argTokens(value), argTokens(args)) >= 0;
+}
+
+function withoutArgs(value: string, args: string): string {
+  const tokens = argTokens(value);
+  const i = argsIndex(tokens, argTokens(args));
+  if (i < 0) return value.trim();
+  tokens.splice(i, argTokens(args).length);
+  return tokens.join(' ');
+}
+
+/**
+ * Turns one preset on or off in a free-text flag string, dropping the other presets of its group when it turns on.
+ * shortcut: splits on whitespace, so a quoted value with double spaces in the same string collapses to one space.
+ */
+export function toggleArgPreset(
+  value: string,
+  preset: EngineArgPreset,
+  presets: EngineArgPreset[],
+  isOn: boolean,
+): string {
+  let next = withoutArgs(value, preset.args);
+  if (!isOn) return next;
+  for (const other of presets) if (preset.group && other.group === preset.group) next = withoutArgs(next, other.args);
+  return [next, preset.args].filter(Boolean).join(' ');
 }
 
 /** Engines whose MCP config the hub can add a server to, through the CLI's own `mcp add`. */

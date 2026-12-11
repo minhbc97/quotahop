@@ -154,7 +154,12 @@ trạng thái `held` kèm giờ thử lại và tự chạy khi hết chặn. L�
 
 Khi chuyển engine giữa chừng, engine cũ viết sổ bàn giao cho session mới (xem
 [architecture.md](architecture.md#session-và-sổ-bàn-giao)); nếu engine cũ đã hết hạn mức thì hub tự ghép sổ từ 8 tin gần
-nhất. Lượt dự phòng dùng lệnh và tham số mặc định của engine đó, với Claude thì luôn ở chế độ gọn.
+nhất. Lượt dự phòng dùng lệnh mặc định của engine đó và `fallbackExtraArgs` của agent (trống thì dùng tham số mặc
+định của engine), với Claude thì luôn ở chế độ gọn. Trên Windows, Codex dự phòng thường cần
+`-c sandbox_mode="danger-full-access"`, vì sandbox mặc định làm lệnh bị EPERM hoặc treo.
+
+Ô tham số (chính và dự phòng) có các lựa chọn bật/tắt theo engine (`argPresets` trong `catalog.ts`, nhãn ở
+`agents.argPreset.<id>`). Lựa chọn chỉ thêm hoặc bớt đúng chuỗi cờ trong ô text; lựa chọn cùng `group` loại trừ nhau.
 
 ## Thêm engine mới
 

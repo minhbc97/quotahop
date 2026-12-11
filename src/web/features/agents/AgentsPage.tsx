@@ -22,11 +22,13 @@ import {
   DEFAULT_CONTEXT_LIMIT,
   ENGINE,
   FALLBACK_ENGINES,
+  hasArgs,
   ISOLATION,
   ISOLATIONS,
   RESET_POLICIES,
   RESET_POLICY,
   RUN_STATUS,
+  toggleArgPreset,
   workTokens,
   type Agent,
   type EngineInfo,
@@ -203,6 +205,7 @@ type AgentForm = Pick<
   | 'allowedCommands'
   | 'fallbackEngine'
   | 'fallbackModel'
+  | 'fallbackExtraArgs'
 >;
 
 // Tints are agent data (stored as hex and drawn as the avatar background), not theme colors.
@@ -267,8 +270,57 @@ function engineLine(a: Agent): string {
 }
 const randomAvatarSeed = () => AVATAR_SEEDS[Math.floor(Math.random() * AVATAR_SEEDS.length)];
 
+/**
+ * Flags as on/off choices, with the raw text kept for anything the choices do not cover.
+ * The input comes first: a click on the field's label focuses the first control inside it.
+ */
+function ArgsField({
+  label,
+  engine,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  engine: EngineInfo | undefined;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  const presets = engine?.argPresets ?? [];
+  const on = presets.filter((p) => hasArgs(value, p.args)).map((p) => p.id);
+  return (
+    <Field label={label}>
+      <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {presets.length > 0 && (
+        <ToggleGroup
+          type="multiple"
+          variant="outline"
+          size="sm"
+          className="flex-wrap justify-start"
+          value={on}
+          onValueChange={(ids) => {
+            const changed = presets.find((p) => ids.includes(p.id) !== on.includes(p.id));
+            if (changed) onChange(toggleArgPreset(value, changed, presets, ids.includes(changed.id)));
+          }}
+        >
+          {presets.map((p) => (
+            <ToggleGroupItem key={p.id} value={p.id} title={p.args}>
+              {on.includes(p.id) && <Check />}
+              {t(`agents.argPreset.${p.id}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+    </Field>
+  );
+}
+
 /** New agents start on Claude with that engine's defaults (e.g. edits allowed, since headless turns cannot ask). */
-function formValues(agent: Agent | null, claude: EngineInfo | undefined, isLeadAgent: boolean): AgentForm {
+function formValues(agent: Agent | null, engines: EngineInfo[], isLeadAgent: boolean): AgentForm {
+  const claude = engines.find((e) => e.id === ENGINE.claude);
+  // An agent saved before fallback flags existed runs its fallback on that engine's defaults; show them.
+  const fallbackDefaults = engines.find((e) => e.id === agent?.fallbackEngine)?.defaultExtraArgs ?? '';
   return {
     name: agent?.name ?? '',
     avatarSeed: agent ? agent.avatarSeed || agent.name : randomAvatarSeed(),
@@ -289,6 +341,7 @@ function formValues(agent: Agent | null, claude: EngineInfo | undefined, isLeadA
     allowedCommands: agent?.allowedCommands ?? [],
     fallbackEngine: agent?.fallbackEngine ?? null,
     fallbackModel: agent?.fallbackModel ?? '',
+    fallbackExtraArgs: agent?.fallbackExtraArgs || fallbackDefaults,
   };
 }
 
@@ -304,9 +357,9 @@ function AgentEditor({
   isLeadAgent?: boolean;
 }) {
   const h = useHub();
-  const claude = h.meta?.engines.find((e) => e.id === ENGINE.claude);
-  const [v, setV] = useState(() => formValues(agent, claude, isLeadAgent));
-  useEffect(() => setV(formValues(agent, claude, isLeadAgent)), [agent, open, claude, isLeadAgent]);
+  const engines = h.meta?.engines;
+  const [v, setV] = useState(() => formValues(agent, engines ?? [], isLeadAgent));
+  useEffect(() => setV(formValues(agent, engines ?? [], isLeadAgent)), [agent, open, engines, isLeadAgent]);
   // Functional update: the engine picker sets two fields in one event.
   const set = <K extends keyof AgentForm>(k: K, x: AgentForm[K]) => setV((cur) => ({ ...cur, [k]: x }));
   // null until known. Git is only needed for worktree isolation; offices that are not code use the shared folder.
@@ -403,9 +456,11 @@ function AgentEditor({
             <Select
               value={v.fallbackEngine ?? NO_FALLBACK}
               onValueChange={(x) => {
-                set('fallbackEngine', FALLBACK_ENGINES.find((e) => e === x) ?? null);
-                // A model id from another engine would make the fallback CLI fail at start.
+                const fallback = FALLBACK_ENGINES.find((e) => e === x) ?? null;
+                set('fallbackEngine', fallback);
+                // A model id or flags from another engine would make the fallback CLI fail at start.
                 set('fallbackModel', '');
+                set('fallbackExtraArgs', h.meta?.engines.find((e) => e.id === fallback)?.defaultExtraArgs ?? '');
               }}
             >
               <Coachmark id={COACHMARK.fallbackEngine} side="top">
@@ -434,22 +489,34 @@ function AgentEditor({
           )}
         </div>
       )}
+      {FALLBACK_ENGINES.includes(v.engine) && v.fallbackEngine && (
+        <ArgsField
+          label={t('agents.fallbackExtraArguments')}
+          engine={h.meta?.engines.find((e) => e.id === v.fallbackEngine)}
+          value={v.fallbackExtraArgs}
+          placeholder={t('agents.fallbackExtraArgumentsPlaceholder')}
+          onChange={(x) => set('fallbackExtraArgs', x)}
+        />
+      )}
       {FALLBACK_ENGINES.includes(v.engine) && (
         <p className="-mt-2 text-xs/5 text-muted-foreground">{t('agents.fallbackEngineHint')}</p>
       )}
       {v.engine !== ENGINE.openrouter && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t('agents.command')} isRequired={v.engine === ENGINE.custom}>
-            <Input
-              required={v.engine === ENGINE.custom}
-              value={v.command}
-              onChange={(e) => set('command', e.target.value)}
-            />
-          </Field>
-          <Field label={t('agents.extraArguments')}>
-            <Input value={v.extraArgs} onChange={(e) => set('extraArgs', e.target.value)} />
-          </Field>
-        </div>
+        <Field label={t('agents.command')} isRequired={v.engine === ENGINE.custom}>
+          <Input
+            required={v.engine === ENGINE.custom}
+            value={v.command}
+            onChange={(e) => set('command', e.target.value)}
+          />
+        </Field>
+      )}
+      {v.engine !== ENGINE.openrouter && (
+        <ArgsField
+          label={t('agents.extraArguments')}
+          engine={engineInfo}
+          value={v.extraArgs}
+          onChange={(x) => set('extraArgs', x)}
+        />
       )}
       {v.engine !== ENGINE.openrouter && (
         <Field label={t('agents.isolation')}>
