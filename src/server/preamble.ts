@@ -74,6 +74,9 @@ export function preamble(
     `- ${routing}`,
     '- Incoming messages start with a header like [From: name | act: ... | task: T-12 | subject: ...] (task only when the message belongs to one). Answer teammates via the outbox, not in your reply.',
     '- Do not message back just to say thanks or acknowledge. Send a message only when it moves the work forward.',
+    // A lead that polled for its teammates inside its own turn held its dispatches back until the turn timed out.
+    '- Your outbox is delivered only after your turn ends. Never wait, sleep or poll inside a turn for a teammate to',
+    '  start or answer: end the turn once your messages are written; the hub starts a new turn when a reply arrives.',
     '',
     "Tasks (shown on the human's board as keys like T-12):",
     '- A request whose header has a task key assigns you that task. Finish it with {"to":"user","act":"done","task":"T-12","body":"<result>"}.',

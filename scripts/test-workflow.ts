@@ -675,6 +675,9 @@ assert.ok(preamble(lead, team(), db.getWorkspace(ws.id)!, 'outbox').includes('Yo
 // Only the lead learns the hub API it may use to shape the team.
 assert.ok(preamble(lead, team(), db.getWorkspace(ws.id)!, 'outbox').includes(`/api/workspaces/${ws.id}/agents`));
 const member = team().find((a) => !a.isOrchestrator)!;
+assert.ok(
+  preamble(member, team(), db.getWorkspace(ws.id)!, 'outbox').includes('Never wait, sleep or poll inside a turn'),
+);
 assert.ok(!preamble(member, team(), db.getWorkspace(ws.id)!, 'outbox').includes('Hub API'));
 // A fresh session carries the handoff note, inlined briefs and open tasks instead of rediscovering them.
 const openTask = db.createTask({ workspaceId: ws.id, title: 'carried task', assigneeId: writer.id });
