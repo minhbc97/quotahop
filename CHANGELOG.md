@@ -5,6 +5,16 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-11
+
+### Changed
+
+- Tell the lead agent the hub API it may use to run the team
+- Brief the lead after a hub restart and refuse a second hub on the same port
+- Read Claude usage windows past their reset time as empty
+- Add fallback engine arguments and selectable argument presets
+- Allow longer task branch test settling
+
 ## [0.6.6] - 2026-12-11
 
 ### Changed
