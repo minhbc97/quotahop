@@ -285,7 +285,13 @@ function WorkspaceShell() {
       {h.ready && (
         <FirstRunWizard
           open={isSetupOpen || isFirstRunActive}
-          onOpenChange={(open) => setSetupOpen(open)}
+          onOpenChange={(open) => {
+            if (open) setSetupOpen(true);
+            else {
+              setSetupOpen(false);
+              setFirstRunActive(false);
+            }
+          }}
           onDone={(agentId) => {
             setSetupOpen(false);
             setFirstRunActive(false);
@@ -325,8 +331,10 @@ function SidebarItem({
       onClick={onClick}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'h-9 w-full justify-start gap-2.5 px-2.5 font-normal hover:bg-sidebar-accent',
-        isActive ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground',
+        'relative h-9 w-full justify-start gap-2.5 px-2.5 font-normal hover:bg-sidebar-accent',
+        isActive
+          ? 'bg-accent font-medium text-accent-foreground before:absolute before:top-1/2 before:left-0 before:h-4 before:w-0.5 before:-translate-y-1/2 before:rounded-r-sm before:bg-primary'
+          : 'text-muted-foreground',
       )}
     >
       {children}

@@ -449,7 +449,7 @@
     "reports": "Báo cáo"
   },
   "settings": {
-    "breadcrumb": "Cài đặt /",
+    "breadcrumb": "Cài đặt / {{section}}",
     "search": "Tìm cài đặt",
     "groups": {
       "title": "Nhóm cài đặt",
@@ -470,6 +470,21 @@
     "notOnPath": "Chưa thấy trên PATH",
     "notSupportedYet": "chưa hỗ trợ",
     "queueHint": "Giới hạn để các agent không chạy quá nhiều hay lặp vô tận.",
+    "help": {
+      "workspaceName": "Tên hiển thị trong danh sách workspace và tiêu đề trang.",
+      "repositoryPath": "Thư mục dự án mà agent sẽ đọc và chỉnh sửa.",
+      "worktreesDir": "Thư mục Git riêng để tách thay đổi; để trống sẽ dùng vị trí mặc định.",
+      "concurrentAgents": "Số agent được phép làm việc cùng lúc.",
+      "runsPerHour": "Số lượt tối đa hub bắt đầu trong một giờ.",
+      "timeoutMinutes": "Dừng lượt chạy nếu kéo dài quá số phút này.",
+      "maxHops": "Dừng chuỗi tin giữa các agent sau số bước này.",
+      "leadBatchSec": "Thời gian lead chờ gom cập nhật từ team trước khi trả lời.",
+      "quotaPausePercent": "Tạm giữ việc mới khi engine đạt mức sử dụng này.",
+      "communicationMode": "Chọn tin nhắn đi qua lead hay gửi thẳng giữa các agent.",
+      "directMessages": "Cho phép các cặp này nhắn nhau mà không qua lead.",
+      "notificationsEnabled": "Hiện thông báo trên máy cho các sự kiện bên dưới.",
+      "notificationKinds": "Chọn sự kiện sẽ tạo thông báo trên máy."
+    },
     "routingHint": "Agent nhắn cho nhau qua Lead Agent hay được nhắn thẳng.",
     "unknown": "Không rõ",
     "workspaceHint": "Tên và thư mục mà các agent làm việc trong đó.",
@@ -488,6 +503,8 @@
     "title": "Cài đặt",
     "workspaceDeleted": "Đã xoá workspace",
     "workspaceSaved": "Đã lưu workspace",
+    "notificationsSaved": "Đã lưu cài đặt thông báo",
+    "saveNotifications": "Lưu cài đặt thông báo",
     "maxHops": "Tin agent liên tiếp tối đa",
     "leadBatchSec": "Số giây PM chờ để gom báo cáo của team",
     "quotaPausePercent": "Dừng khi hạn mức đạt (%)",
@@ -672,7 +689,7 @@
     "description": "Chọn công cụ dòng lệnh cho lead và các agent trong team. Hub không đọc thông tin đăng nhập của chúng.",
     "add": "Thêm engine",
     "installed": "Đã cài",
-    "checking": "Đang kiểm tra",
+    "checking": "Đang kiểm tra…",
     "statusUnknown": "Chưa rõ trạng thái",
     "signIn": "Đăng nhập",
     "signInHelp": "Chạy lệnh này trong terminal rồi làm theo hướng dẫn đăng nhập. Hub dùng lại phiên đăng nhập đó.",
@@ -684,7 +701,8 @@
     "install": "Xem cách cài đặt",
     "usage": "Hạn mức sử dụng",
     "defaultEngine": "Dùng cho agent mới",
-    "useAsDefault": "Dùng engine này cho agent mới",
+    "defaultBadge": "Mặc định",
+    "setAsDefault": "Đặt làm mặc định",
     "defaultModel": "Model mặc định",
     "cliDefaultModel": "Dùng model mặc định của công cụ",
     "fallback": "Chuyển sang engine này khi engine chính hết hạn mức",
@@ -755,7 +773,8 @@
       "skipTeam": "Để sau",
       "firstRequest": "Bạn muốn agent điều phối làm gì trước?",
       "firstRequestPlaceholder": "Mô tả kết quả bạn muốn. Agent điều phối sẽ lên các bước tiếp theo.",
-      "sendToLead": "Gửi cho agent điều phối"
+      "sendToLead": "Gửi cho agent điều phối",
+      "skipRequest": "Để sau, tôi sẽ tự gửi"
     },
     "hideGettingStarted": "Ẩn danh sách bắt đầu",
     "steps": {

@@ -59,14 +59,21 @@ export function FirstRunWizard({
   const [teammates, setTeammates] = useState<TeammateRole[]>([]);
   const [firstRequest, setFirstRequest] = useState('');
   const [leadId, setLeadId] = useState<string | null>(null);
+  const isProjectConfigured = Boolean(ws?.name.trim() && ws.repoPath.trim());
+  const currentStep = isProjectConfigured && step >= 2 ? step + 1 : step;
+  const visibleStepCount = isProjectConfigured ? 5 : 6;
   const statuses = useQuery({ queryKey: qk.engineStatuses, queryFn: () => api.engineStatuses(), enabled: open });
   const engines =
     h.meta?.engines.filter((engine) => engine.id !== ENGINE.custom && engine.id !== ENGINE.openrouter) ?? [];
   const mainEngine = engines.find((engine) => engine.id === defaults.engine);
   const lead = h.agents.find((agent) => agent.isOrchestrator);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen || lead || leadId) onOpenChange(nextOpen);
+  };
 
   useEffect(() => {
     if (!open || !ws) return;
+    setStep(0);
     setDefaults(ws.settings.engineDefaults);
     setProject({ name: ws.name, repoPath: ws.repoPath, worktreesDir: ws.worktreesDir });
     if (lead) {
@@ -143,37 +150,40 @@ export function FirstRunWizard({
   };
 
   const next = async () => {
-    if (step === 1) {
+    if (currentStep === 1) {
       if (!(await saveEngineDefaults())) return;
     }
-    if (step === 2) {
+    if (currentStep === 2) {
       if (!project.name.trim() || !project.repoPath.trim() || !(await saveProject())) return;
     }
-    if (step === 3 && !leadId && !(await createLead())) return;
-    if (step === 4 && !(await createTeam())) return;
+    if (currentStep === 3 && !leadId && !(await createLead())) return;
+    if (currentStep === 4 && !(await createTeam())) return;
     setStep((current) => Math.min(5, current + 1));
   };
 
   if (!ws) return null;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-3rem)] overflow-y-auto sm:max-w-2xl" showCloseButton={!!lead}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="max-h-[calc(100vh-3rem)] overflow-y-auto sm:max-w-2xl"
+        showCloseButton={!!lead || !!leadId}
+      >
         <DialogHeader>
           <DialogTitle>{t('guide.setup.title')}</DialogTitle>
-          <DialogDescription>{t(`guide.setup.steps.${step}`)}</DialogDescription>
+          <DialogDescription>{t(`guide.setup.steps.${currentStep}`)}</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2" aria-label={t('guide.setup.progress')}>
-          {Array.from({ length: 6 }, (_, index) => (
+          {Array.from({ length: visibleStepCount }, (_, index) => (
             <div key={index} className={`h-1 flex-1 rounded-full ${index <= step ? 'bg-primary' : 'bg-muted'}`} />
           ))}
         </div>
-        {step === 0 && (
+        {currentStep === 0 && (
           <div className="grid gap-3">
             <h2 className="text-xl font-semibold">{t('guide.setup.welcomeTitle')}</h2>
             <p className="text-sm/6 text-muted-foreground">{t('guide.setup.welcomeDescription')}</p>
           </div>
         )}
-        {step === 1 && (
+        {currentStep === 1 && (
           <div className="grid gap-4">
             <Field label={t('guide.setup.mainEngine')}>
               <Select
@@ -260,7 +270,7 @@ export function FirstRunWizard({
             </Field>
           </div>
         )}
-        {step === 2 && (
+        {currentStep === 2 && (
           <div className="grid gap-4">
             <Field label={t('workspace.name')} isRequired>
               <Input
@@ -283,7 +293,7 @@ export function FirstRunWizard({
             />
           </div>
         )}
-        {step === 3 &&
+        {currentStep === 3 &&
           (leadId ? (
             <p className="text-sm text-muted-foreground">
               {t('guide.setup.leadExists', { name: lead?.name ?? leadName })}
@@ -313,7 +323,7 @@ export function FirstRunWizard({
               <p className="text-sm text-muted-foreground">{t(`guide.setup.roleGoals.${leadRole}`)}</p>
             </div>
           ))}
-        {step === 4 && (
+        {currentStep === 4 && (
           <div className="grid gap-3">
             <p className="text-sm text-muted-foreground">{t('guide.setup.teamHelp')}</p>
             {ROLE_TEMPLATES.map((role) => (
@@ -333,7 +343,7 @@ export function FirstRunWizard({
             ))}
           </div>
         )}
-        {step === 5 && (
+        {currentStep === 5 && (
           <Field label={t('guide.setup.firstRequest')} isRequired>
             <Textarea
               required
@@ -346,35 +356,41 @@ export function FirstRunWizard({
           </Field>
         )}
         <DialogFooter className="flex-wrap">
-          {step > 0 && (
+          {currentStep > 0 && (
             <Button variant="outline" onClick={() => setStep((current) => current - 1)}>
               {t('common.back')}
             </Button>
           )}
-          {step === 4 && (
+          {currentStep === 4 && (
             <Button
               variant="ghost"
               onClick={() => {
                 setTeammates([]);
-                setStep(5);
+                setStep(isProjectConfigured ? 4 : 5);
               }}
             >
               {t('guide.setup.skipTeam')}
             </Button>
           )}
-          {step < 5 ? (
+          {currentStep < 5 ? (
             <Button
               onClick={() => void next()}
               disabled={
-                (step === 2 && (!project.name.trim() || !project.repoPath.trim())) || (step === 3 && !leadName.trim())
+                (currentStep === 2 && (!project.name.trim() || !project.repoPath.trim())) ||
+                (currentStep === 3 && !leadName.trim())
               }
             >
               {t('common.continue')}
             </Button>
           ) : (
-            <Button onClick={() => void sendFirstRequest()} disabled={!firstRequest.trim()}>
-              {t('guide.setup.sendToLead')}
-            </Button>
+            <>
+              <Button variant="ghost" onClick={() => handleOpenChange(false)}>
+                {t('guide.setup.skipRequest')}
+              </Button>
+              <Button onClick={() => void sendFirstRequest()} disabled={!firstRequest.trim()}>
+                {t('guide.setup.sendToLead')}
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>

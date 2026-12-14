@@ -1,19 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Cpu, Plus, RefreshCw } from 'lucide-react';
+import { Check, Copy, Cpu, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Field } from '@/components/shared';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -32,7 +24,6 @@ export function EnginesPage() {
   const meta = h.meta;
   const settings = h.ws?.settings.engineDefaults;
   const [selected, setSelected] = useState<Engine>(settings?.engine ?? ENGINE.claude);
-  const [isAddOpen, setAddOpen] = useState(false);
   const statuses = useQuery({ queryKey: qk.engineStatuses, queryFn: () => api.engineStatuses() });
   const usage = useQuery({ queryKey: qk.usage, queryFn: () => api.usage() });
   const engine = meta?.engines.find((item) => item.id === selected);
@@ -45,6 +36,14 @@ export function EnginesPage() {
   const saveDefaults = async (patch: Partial<EngineDefaults>) => {
     if (!h.ws || !settings) return;
     const next = { ...settings, ...patch };
+    if (patch.engine && patch.engine !== settings.engine) {
+      next.model = '';
+      if (next.fallbackEngine === patch.engine) {
+        next.fallbackEngine = null;
+        next.fallbackModel = '';
+        next.fallbackExtraArgs = '';
+      }
+    }
     if (next.engine === next.fallbackEngine) {
       next.fallbackEngine = null;
       next.fallbackModel = '';
@@ -76,10 +75,6 @@ export function EnginesPage() {
           <h1 className="text-2xl font-semibold tracking-tight">{t('engines.title')}</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t('engines.description')}</p>
         </div>
-        <Button onClick={() => setAddOpen(true)}>
-          <Plus />
-          {t('engines.add')}
-        </Button>
       </header>
       <div className="grid min-w-0 gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <Card className="h-fit gap-1 p-2">
@@ -98,12 +93,14 @@ export function EnginesPage() {
                   <span className="min-w-0 flex-1 text-left">
                     <span className="block truncate font-medium">{item.label}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {itemStatus?.version ??
-                        (itemStatus?.installed === false
-                          ? t('engines.notInstalledShort')
-                          : itemStatus?.installed === true
-                            ? t('engines.installed')
-                            : t('engines.statusUnknown'))}
+                      {statuses.isLoading
+                        ? t('engines.checking')
+                        : (itemStatus?.version ??
+                          (itemStatus?.installed === false
+                            ? t('engines.notInstalledShort')
+                            : itemStatus?.installed === true
+                              ? t('engines.installed')
+                              : t('engines.statusUnknown')))}
                     </span>
                   </span>
                   {settings.engine === item.id && <Check className="size-4 text-primary" />}
@@ -117,11 +114,13 @@ export function EnginesPage() {
               <div>
                 <h2 className="text-lg font-semibold">{engine.label}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {status?.installed === true
-                    ? t('engines.installed')
-                    : status?.installed === false
-                      ? t('engines.notInstalledShort')
-                      : t('engines.statusUnknown')}
+                  {statuses.isLoading
+                    ? t('engines.checking')
+                    : status?.installed === true
+                      ? t('engines.installed')
+                      : status?.installed === false
+                        ? t('engines.notInstalledShort')
+                        : t('engines.statusUnknown')}
                   {status?.version ? ` · ${status.version}` : ''}
                 </p>
               </div>
@@ -187,20 +186,28 @@ export function EnginesPage() {
                 </section>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label={t('engines.defaultEngine')}>
-                  <Switch
-                    checked={settings.engine === engine.id}
-                    onCheckedChange={(checked) =>
-                      checked &&
-                      void saveDefaults({
-                        engine: engine.id,
-                        command: engine.defaultCommand,
-                        extraArgs: engine.defaultExtraArgs,
-                      })
-                    }
-                    aria-label={t('engines.useAsDefault')}
-                  />
-                </Field>
+                <div className="grid content-start gap-2">
+                  <span className="text-sm font-medium">{t('engines.defaultEngine')}</span>
+                  {settings.engine === engine.id ? (
+                    <span className="w-fit rounded-sm bg-accent px-2 py-1 text-sm font-medium">
+                      {t('engines.defaultBadge')}
+                    </span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      className="w-fit"
+                      onClick={() =>
+                        void saveDefaults({
+                          engine: engine.id,
+                          command: engine.defaultCommand,
+                          extraArgs: engine.defaultExtraArgs,
+                        })
+                      }
+                    >
+                      {t('engines.setAsDefault')}
+                    </Button>
+                  )}
+                </div>
                 <Field label={t('engines.defaultModel')}>
                   <Input
                     key={`${engine.id}-${settings.engine === engine.id ? settings.model : ''}`}
@@ -294,13 +301,6 @@ export function EnginesPage() {
           </Card>
         )}
       </div>
-      <AddEngineDialog
-        open={isAddOpen}
-        onOpenChange={setAddOpen}
-        engines={meta.engines.filter((item) => item.id !== ENGINE.custom && item.id !== ENGINE.openrouter)}
-        current={settings}
-        onSave={saveDefaults}
-      />
     </div>
   );
 }
@@ -329,149 +329,5 @@ function PresetSwitches({
         </div>
       ))}
     </section>
-  );
-}
-
-function AddEngineDialog({
-  open,
-  onOpenChange,
-  engines,
-  current,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  engines: NonNullable<ReturnType<typeof useHub>['meta']>['engines'];
-  current: EngineDefaults;
-  onSave: (patch: Partial<EngineDefaults>) => Promise<void>;
-}) {
-  const [step, setStep] = useState(0);
-  const [engineId, setEngineId] = useState<Engine>(current.engine);
-  const [manualSetup, setManualSetup] = useState(false);
-  const [command, setCommand] = useState(current.command);
-  const [extraArgs, setExtraArgs] = useState(current.extraArgs);
-  const engine = engines.find((item) => item.id === engineId);
-  useEffect(() => {
-    if (!open) return;
-    setStep(0);
-    setManualSetup(false);
-    setEngineId(current.engine);
-    setCommand(current.command);
-    setExtraArgs(current.extraArgs);
-  }, [open, current]);
-  const finish = async () => {
-    if (!engine) return;
-    await onSave({
-      engine: engine.id,
-      command: manualSetup ? command : engine.defaultCommand,
-      extraArgs: manualSetup ? extraArgs : engine.defaultExtraArgs,
-      model: '',
-    });
-    onOpenChange(false);
-    setStep(0);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t('engines.addTitle')}</DialogTitle>
-          <DialogDescription>{t(`engines.steps.${step}`)}</DialogDescription>
-        </DialogHeader>
-        <div className="flex gap-2" aria-label={t('engines.stepsLabel')}>
-          {[0, 1, 2].map((index) => (
-            <div key={index} className={`h-1 flex-1 rounded-full ${index <= step ? 'bg-primary' : 'bg-muted'}`} />
-          ))}
-        </div>
-        {step === 0 && (
-          <Field label={t('engines.chooseEngine')}>
-            <Select
-              value={engineId}
-              onValueChange={(value) => {
-                setEngineId(value as Engine);
-                const picked = engines.find((item) => item.id === value);
-                if (picked) {
-                  setCommand(picked.defaultCommand);
-                  setExtraArgs(picked.defaultExtraArgs);
-                }
-              }}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {engines.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-        {step === 1 && engine && (
-          <div className="grid gap-3">
-            <p className="text-sm text-muted-foreground">{t('engines.signInHelp')}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 font-mono break-all">
-                {engine.loginCommand ?? t('engines.noSignInCommand')}
-              </code>
-              {engine.loginCommand && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText(engine.loginCommand ?? '')
-                      .then(() => toast.success(t('engines.copied')))
-                  }
-                >
-                  <Copy />
-                  {t('engines.copy')}
-                </Button>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">{t('engines.signInUnknown')}</p>
-          </div>
-        )}
-        {step === 2 && engine && (
-          <div className="grid gap-3">
-            <p className="text-sm text-muted-foreground">{t('engines.defaultsHelp')}</p>
-            <p className="font-medium">
-              {t('engines.defaultEngine')}: {engine.label}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {t('engines.fallback')}: {t('engines.configuredOnSave')}
-            </p>
-            {manualSetup && (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t('engines.command')}>
-                  <Input value={command} onChange={(event) => setCommand(event.target.value)} />
-                </Field>
-                <Field label={t('engines.extraArgs')}>
-                  <Input value={extraArgs} onChange={(event) => setExtraArgs(event.target.value)} />
-                </Field>
-              </div>
-            )}
-          </div>
-        )}
-        <DialogFooter>
-          {step > 0 && (
-            <Button variant="outline" onClick={() => setStep(step - 1)}>
-              {t('common.back')}
-            </Button>
-          )}
-          {step < 2 ? (
-            <Button onClick={() => setStep(step + 1)}>{t('common.continue')}</Button>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setManualSetup((value) => !value)}>
-                {t(manualSetup ? 'engines.useRecommended' : 'engines.manualSetup')}
-              </Button>
-              <Button onClick={() => void finish()}>{t('engines.setDefault')}</Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

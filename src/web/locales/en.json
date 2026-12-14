@@ -449,7 +449,7 @@
     "reports": "Reports"
   },
   "settings": {
-    "breadcrumb": "Settings /",
+    "breadcrumb": "Settings / {{section}}",
     "search": "Search settings",
     "groups": {
       "title": "Settings sections",
@@ -470,6 +470,21 @@
     "notOnPath": "Not found on PATH",
     "notSupportedYet": "not supported yet",
     "queueHint": "Limits that keep agents from running too much or looping forever.",
+    "help": {
+      "workspaceName": "The name shown in the workspace switcher and page titles.",
+      "repositoryPath": "The project folder agents read and edit.",
+      "worktreesDir": "Git copies used to keep agent changes separate; blank uses the default location.",
+      "concurrentAgents": "How many agents may work at the same time.",
+      "runsPerHour": "The maximum number of agent turns started in one hour.",
+      "timeoutMinutes": "Stop a turn that runs longer than this many minutes.",
+      "maxHops": "Stop agent-to-agent messages after this many steps in a row.",
+      "leadBatchSec": "How long the lead waits to collect teammate updates before replying.",
+      "quotaPausePercent": "Hold new work when an engine reaches this usage level.",
+      "communicationMode": "Choose whether messages pass through the lead or go directly between agents.",
+      "directMessages": "Allow these pairs to message each other without going through the lead.",
+      "notificationsEnabled": "Show desktop alerts for the events selected below.",
+      "notificationKinds": "Choose which events should create a desktop alert."
+    },
     "routingHint": "Whether agents message each other through the lead or directly.",
     "unknown": "Unknown",
     "workspaceHint": "Name and folders the agents work in.",
@@ -488,6 +503,8 @@
     "title": "Settings",
     "workspaceDeleted": "Workspace deleted",
     "workspaceSaved": "Workspace saved",
+    "notificationsSaved": "Notification settings saved",
+    "saveNotifications": "Save notification settings",
     "maxHops": "Max agent messages in a row",
     "leadBatchSec": "Seconds the lead waits to batch teammate reports",
     "quotaPausePercent": "Pause at quota (%)",
@@ -672,7 +689,7 @@
     "description": "Choose the command tools your lead and team agents use. The hub never reads their sign-in details.",
     "add": "Add engine",
     "installed": "Installed",
-    "checking": "Checking availability",
+    "checking": "Checking…",
     "statusUnknown": "Availability unknown",
     "signIn": "Sign in",
     "signInHelp": "Run this command in a terminal and follow the tool’s sign-in steps. The hub reuses its sign-in.",
@@ -684,7 +701,8 @@
     "install": "See installation steps",
     "usage": "Usage limits",
     "defaultEngine": "Use for new agents",
-    "useAsDefault": "Use this engine for new agents",
+    "defaultBadge": "Default",
+    "setAsDefault": "Set as default",
     "defaultModel": "Default model",
     "cliDefaultModel": "Use the tool’s default",
     "fallback": "Switch here when the main engine reaches its limit",
@@ -755,7 +773,8 @@
       "skipTeam": "Skip for now",
       "firstRequest": "What should the lead work on first?",
       "firstRequestPlaceholder": "Describe the outcome you want. The lead will plan the next steps.",
-      "sendToLead": "Send to the lead"
+      "sendToLead": "Send to the lead",
+      "skipRequest": "Skip, I’ll do it later"
     },
     "hideGettingStarted": "Hide the getting started list",
     "steps": {
