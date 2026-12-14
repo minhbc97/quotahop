@@ -119,7 +119,7 @@ function briefing(
   } else {
     lines.push(
       `When this is finished, write to your outbox: {"to":"user","act":"done","task":"${task.key}","body":"<your result>"}`,
-      `If you need a human decision first: {"to":"user","act":"needs_human","task":"${task.key}","body":"<question>"}`,
+      `If you need a human decision first: {"to":"user","act":"needs_human","task":"${task.key}","subject":"<the decision in one sentence>","body":"<why, briefly>","options":["<recommended>","<other>"]}`,
     );
   }
   return lines.join('\n');

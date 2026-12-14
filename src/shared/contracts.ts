@@ -76,6 +76,8 @@ export const TRIGGER_KIND = { manual: 'manual', schedule: 'schedule' } as const;
 export type TriggerKind = ValueOf<typeof TRIGGER_KIND>;
 
 export const DECISION = { approve: 'approve', reject: 'reject' } as const;
+/** How long a failed message nobody retried or dismissed stays in Needs you. */
+export const FAILURE_WINDOW_MS = 3 * 24 * 60 * 60_000;
 export type Decision = ValueOf<typeof DECISION>;
 
 export const REPORT_KIND = { daily: 'daily', sprint: 'sprint', monthly: 'monthly' } as const;

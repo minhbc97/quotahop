@@ -323,6 +323,60 @@ assert.equal(askCard.taskId, null);
 assert.deepEqual(askCard.options, ['A', 'B']);
 assert.equal(askCard.status, MESSAGE_STATUS.held);
 
+// needs_human must carry a conclusion and either choices or steps; a bad one is bounced back to its agent.
+writeFileSync(resolve(box, 'vague.json'), JSON.stringify({ to: 'user', act: 'needs_human', body: 'What now?' }));
+writeFileSync(
+  resolve(box, 'steps.json'),
+  JSON.stringify({
+    to: 'user',
+    act: 'needs_human',
+    subject: 'steps ask',
+    body: 'Login expired.',
+    steps: ['Run npm login', ' '],
+  }),
+);
+await settle();
+assert.ok(!db.listMessages(ws.id).some((m) => m.body === 'What now?'), 'a needs_human without subject is rejected');
+const stepsAsk = db.listMessages(ws.id).find((m) => m.subject === 'steps ask')!;
+assert.equal(stepsAsk.body, 'Login expired.\n\n1. Run npm login', 'steps are numbered under the body');
+assert.ok(
+  db.listMessages(ws.id).some((m) => m.fromId === 'hub' && m.toId === writer.id && m.body.includes('vague.json')),
+  'the agent is told its message was rejected',
+);
+assert.ok(
+  !db.listMessages(ws.id).some((m) => m.toId === writer.id && m.body.includes('big.json')),
+  'other rejections only tell the human, so they cost no extra turn',
+);
+assert.ok(db.listMessages(ws.id).some((m) => m.toId === USER_ID && m.body.includes('vague.json')));
+assert.deepEqual(bus.askSteps(['a', 3, '', 'b']), ['a', 'b']);
+
+// A failed message waits in Needs you until the human retries or dismisses it.
+{
+  const stuck = db.createMessage({
+    workspaceId: ws.id,
+    fromId: writer.id,
+    toId: editor.id,
+    act: 'request',
+    body: 'stuck',
+    status: MESSAGE_STATUS.failed,
+  });
+  assert.ok(
+    db.listMessages(ws.id, 1).some((m) => m.id === stuck.id),
+    'a fresh failure stays loaded',
+  );
+  bus.dismissMessage(stuck.id);
+  assert.equal(db.getMessage(stuck.id)!.decision, 'reject');
+  db.createMessage({
+    workspaceId: ws.id,
+    fromId: USER_ID,
+    toId: editor.id,
+    act: 'inform',
+    body: 'later',
+    status: MESSAGE_STATUS.delivered,
+  });
+  assert.ok(!db.listMessages(ws.id, 1).some((m) => m.id === stuck.id), 'a dismissed failure is no longer pinned');
+}
+
 // Model overrides: bad rows are dropped, a missing label falls back to the id.
 const { parseOverrides } = await import('../src/server/engines/catalog.ts');
 assert.deepEqual(parseOverrides({ claude: [{ id: ' m1 ' }, { label: 'no id' }, 3], codex: 'x' }), {

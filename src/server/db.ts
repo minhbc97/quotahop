@@ -28,6 +28,8 @@ import {
   type Workflow,
   type Workspace,
   type MessageStatus,
+  type Decision,
+  FAILURE_WINDOW_MS,
 } from '../shared/contracts.ts';
 export { DEFAULT_SETTINGS } from '../shared/contracts.ts';
 export type {
@@ -728,17 +730,26 @@ export function getMessage(id: string): Message | undefined {
   return r ? toMessage(r) : undefined;
 }
 
-/** The latest `limit` messages, plus every held one however old: a held question or hold must never drop out of view. */
+/**
+ * The latest `limit` messages, plus every held one however old and recent failures nobody handled: a question,
+ * hold or stopped turn must never drop out of view.
+ */
 export function listMessages(workspaceId: string, limit = 200): Message[] {
+  const since = new Date(Date.now() - FAILURE_WINDOW_MS).toISOString();
   return (
     openDb()
       .prepare(
-        `SELECT rowid AS seq, * FROM messages WHERE workspaceId = ? AND (status = 'held' OR rowid IN (
+        `SELECT rowid AS seq, * FROM messages WHERE workspaceId = ? AND (status = 'held'
+           OR (status = 'failed' AND decision IS NULL AND createdAt > ?) OR rowid IN (
            SELECT rowid FROM messages WHERE workspaceId = ? ORDER BY createdAt DESC, rowid DESC LIMIT ?))
          ORDER BY createdAt, seq`,
       )
-      .all(workspaceId, workspaceId, limit) as Row[]
+      .all(workspaceId, since, workspaceId, limit) as Row[]
   ).map(toMessage);
+}
+
+export function setMessageDecision(id: string, decision: Decision | null) {
+  openDb().prepare('UPDATE messages SET decision = ? WHERE id = ?').run(decision, id);
 }
 
 /** Attachment ids still referenced by at least one saved message (used to detect orphans). */

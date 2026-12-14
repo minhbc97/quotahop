@@ -13,6 +13,7 @@ import {
   TASK_STATUS,
   ROUTING,
   FALLBACK_ENGINES,
+  DECISION,
   type Attachment,
   type Engine,
 } from '../shared/contracts.ts';
@@ -35,6 +36,7 @@ import {
   pendingFor,
   resolveLooseQuestions,
   setMessageStatus,
+  setMessageDecision,
   turnsLastHour,
   updateAgent,
   updateTask,
@@ -189,7 +191,7 @@ function scanOutbox(agent: Agent, parentId: string | null): OutboxResult {
         if (isComplete && v.toId !== delegatorOf(task, agent))
           reportToDelegator(task, agent, v.body || v.subject, parentId);
       }
-      if (task && v.act === ACT.needsHuman) agentAsks(task, v.body || v.subject);
+      if (task && v.act === ACT.needsHuman) agentAsks(task, v.body ? `**${v.subject}**\n\n${v.body}` : v.subject);
     }
     if (errors.length) {
       let target = claimed;
@@ -283,15 +285,38 @@ function reportSilentTurn(agent: Agent, batch: Message[], reply: string, parentI
   reportToDelegator(task, agent, body, parentId, `${task.key} · no report from ${agent.name}`);
 }
 
-/** The agent believes it sent these; tell the human, or a lost question waits forever without anyone knowing. */
+/** Last time each agent was told its outbox was rejected; it is told at most once per window. */
+const lastBounce = new Map<string, number>();
+const BOUNCE_WINDOW_MS = 10 * 60_000;
+
+/**
+ * The agent believes it sent these; tell the human, or a lost question waits forever without anyone knowing.
+ * A question to the human in the wrong shape also goes back to its agent to rewrite (each costs a turn, so at most
+ * once per window, which also stops a loop).
+ */
 function reportRejected(agent: Agent, rejected: OutboxResult['rejected']) {
+  const reasons = rejected.map((r) => `${r.file}: ${r.reason}`).join('\n');
+  const isBadQuestion = rejected.some((r) => r.reason.includes('needs_human needs'));
+  if (isBadQuestion && Date.now() - (lastBounce.get(agent.id) ?? 0) > BOUNCE_WINDOW_MS) {
+    lastBounce.set(agent.id, Date.now());
+    const bounce = createMessage({
+      workspaceId: agent.workspaceId,
+      fromId: HUB_ID,
+      toId: agent.id,
+      act: ACT.inform,
+      subject: 'Your question to the user was rejected',
+      body: `The hub did not deliver these files:\n${reasons}\n\nFix them and write them to your outbox again.`,
+      status: MESSAGE_STATUS.queued,
+    });
+    emit({ type: 'message', workspaceId: agent.workspaceId, id: bounce.id });
+  }
   const msg = createMessage({
     workspaceId: agent.workspaceId,
     fromId: HUB_ID,
     toId: USER_ID,
     act: ACT.inform,
     subject: `${agent.name}: ${rejected.length} outbox message(s) rejected`,
-    body: rejected.map((r) => `${r.file}: ${r.reason}`).join('\n'),
+    body: reasons,
     status: MESSAGE_STATUS.delivered,
   });
   emit({ type: 'message', workspaceId: agent.workspaceId, id: msg.id });
@@ -306,6 +331,18 @@ interface Valid {
   taskId: string | null;
   newTask: boolean;
   options: string[];
+}
+
+const NEEDS_HUMAN_MAX_BODY = 1200;
+
+/** What the human must do, one action per item: trimmed, non-empty, capped in count and length. */
+export function askSteps(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((o): o is string => typeof o === 'string')
+    .map((o) => o.trim().slice(0, 400))
+    .filter(Boolean)
+    .slice(0, 8);
 }
 
 /** Agent-written choices: trimmed, non-empty, unique, capped in count and length. Anything else is dropped. */
@@ -323,12 +360,23 @@ function validate(item: unknown, from: Agent, team: Agent[], ws: Workspace): Val
   const m = item as Record<string, unknown>;
   const to = typeof m.to === 'string' ? m.to.trim().toLowerCase() : '';
   const act = (typeof m.act === 'string' ? m.act.trim() : ACT.inform) as Act;
-  const body = typeof m.body === 'string' ? m.body : '';
+  let body = typeof m.body === 'string' ? m.body : '';
   let subject = typeof m.subject === 'string' ? m.subject.slice(0, 200) : '';
   if (!to) return '"to" is required';
   if (!OUTBOX_ACTS.includes(act)) return `unknown act "${act}"`;
   if (!body.trim() && !subject.trim()) return 'empty message';
   if (act === ACT.needsHuman && to !== USER_ID) return 'needs_human must be sent to "user"';
+  if (act === ACT.needsHuman) {
+    // A question the human can act on in one read: the conclusion, then a pick or the exact steps to do.
+    const steps = askSteps(m.steps);
+    if (!subject.trim())
+      return 'needs_human needs "subject": one sentence with the conclusion or the decision you need';
+    if (askOptions(m.options).length < 2 && !steps.length)
+      return 'needs_human needs "options" (2-6 choices, recommended first) or "steps" (what the user must do, one action each)';
+    if (body.length > NEEDS_HUMAN_MAX_BODY)
+      return `needs_human "body" has ${body.length} characters (max ${NEEDS_HUMAN_MAX_BODY}): keep only what the user needs to decide`;
+    if (steps.length) body = `${body.trim()}\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`.trim();
+  }
   const taskRef = typeof m.task === 'string' ? m.task.trim() : '';
   const newTask = taskRef.toLowerCase() === NEW_TASK_REF;
   let taskId: string | null = null;
@@ -562,6 +610,8 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: Engine) {
   const taskIds = new Set(batch.map((m) => m.taskId));
   // Set when the turn answered normally; an engine without an outbox (OpenRouter) reports through its reply instead.
   let silentReply: { read: Message[]; text: string } | null = null;
+  // A turn the human did not start reports through its outbox; its closing text reaches the inbox only if it sent nothing.
+  let quietReply: (() => void) | null = null;
 
   runTurn(
     agent.id,
@@ -585,27 +635,40 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: Engine) {
         }
         return;
       }
+      // A failed turn always says why, so the human sees a reason next to Retry.
+      const failReason = result.isError
+        ? result.text.trim().slice(-300) || 'turn ended with an error and no output'
+        : null;
       for (const m of read)
-        setMessageStatus(m.id, result.isError ? MESSAGE_STATUS.failed : MESSAGE_STATUS.delivered, { runId: run.id });
+        setMessageStatus(m.id, result.isError ? MESSAGE_STATUS.failed : MESSAGE_STATUS.delivered, {
+          runId: run.id,
+          holdReason: failReason,
+        });
       const task = msg.taskId ? getTask(msg.taskId) : undefined;
       const openRouterTaskReply =
         !result.isError && agent.engine === ENGINE.openrouter && task?.status === TASK_STATUS.doing
           ? parseTaskReply(result.text)
           : undefined;
       // The plain reply is for the human only; it never goes to another agent.
-      const reply = createMessage({
-        workspaceId: agent.workspaceId,
-        fromId: agent.id,
-        toId: USER_ID,
-        act: ACT.reply,
-        subject: result.isError ? 'error' : '',
-        body: openRouterTaskReply?.act === 'needs_human' ? openRouterTaskReply.body : result.text,
-        status: MESSAGE_STATUS.delivered,
-        parentId: msg.id,
-        runId: run.id,
-        taskId: taskIds.size === 1 ? msg.taskId : null,
-      });
-      emit({ type: 'message', workspaceId: agent.workspaceId, id: reply.id });
+      const postReply = () => {
+        const reply = createMessage({
+          workspaceId: agent.workspaceId,
+          fromId: agent.id,
+          toId: USER_ID,
+          act: ACT.reply,
+          subject: result.isError ? 'error' : '',
+          body: openRouterTaskReply?.act === 'needs_human' ? openRouterTaskReply.body : result.text,
+          status: MESSAGE_STATUS.delivered,
+          parentId: msg.id,
+          runId: run.id,
+          taskId: taskIds.size === 1 ? msg.taskId : null,
+        });
+        emit({ type: 'message', workspaceId: agent.workspaceId, id: reply.id });
+      };
+      // A hub warning appended by the runner (e.g. task code not saved) must always reach the human.
+      const hasHubWarning = result.text.includes('[agent-hub] ');
+      if (result.isError || openRouterTaskReply || hasHubWarning || read.some((m) => m.fromId === USER_ID)) postReply();
+      else quietReply = postReply;
       if (task && openRouterTaskReply && task.assigneeId === agent.id) {
         if (openRouterTaskReply.act === 'needs_human') agentAsks(task, openRouterTaskReply.body);
         else if (agentDone(task, agent.id, openRouterTaskReply.body))
@@ -624,6 +687,7 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: Engine) {
     })
     .finally(() => {
       const hasSent = collectOutbox(agent, chainParent.id);
+      if (quietReply && !hasSent) quietReply();
       if (silentReply && !hasSent) reportSilentTurn(agent, silentReply.read, silentReply.text, chainParent.id);
       running.delete(agent.id);
       tick();
@@ -722,6 +786,15 @@ export function retryMessage(id: string): Message {
   }
   emit({ type: 'message', workspaceId: msg.workspaceId, id: msg.id });
   tick();
+  return getMessage(msg.id)!;
+}
+
+/** The human decides a failed message is not worth running again: it leaves Needs you and stays failed. */
+export function dismissMessage(id: string): Message {
+  const msg = getMessage(id);
+  if (!msg || msg.status !== MESSAGE_STATUS.failed) throw new DomainError('errors.messageNotRetryable');
+  setMessageDecision(msg.id, DECISION.reject);
+  emit({ type: 'message', workspaceId: msg.workspaceId, id: msg.id });
   return getMessage(msg.id)!;
 }
 

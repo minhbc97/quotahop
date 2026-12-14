@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import {
   ACT,
   AGENT_STATUS,
+  FAILURE_WINDOW_MS,
   MESSAGE_STATUS,
   TASK_STATUS,
   api,
@@ -318,7 +319,16 @@ export function waitingOnUser(tasks: Task[], messages: Message[]) {
   const loose = messages.filter(
     (m) => m.act === ACT.needsHuman && m.status === MESSAGE_STATUS.held && (!m.taskId || !taskIds.has(m.taskId)),
   );
-  return { tasks: t, messages: loose, count: t.length + loose.length };
+  // A turn that failed or a message the loop guard stopped: nothing runs again until the human retries or dismisses it.
+  const since = Date.now() - FAILURE_WINDOW_MS;
+  const failed = messages.filter(
+    (m) =>
+      m.status === MESSAGE_STATUS.failed &&
+      !m.decision &&
+      Date.parse(m.createdAt) > since &&
+      (!m.taskId || !taskIds.has(m.taskId)),
+  );
+  return { tasks: t, messages: loose, failed, count: t.length + loose.length + failed.length };
 }
 
 /** Why a task waits on the human, in the viewer's language (the server leaves step-generic reasons empty). */

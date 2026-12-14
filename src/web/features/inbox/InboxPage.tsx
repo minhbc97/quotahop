@@ -127,7 +127,9 @@ export function InboxPage({ filter, setFilter }: { filter: string; setFilter: (s
       (filter === INBOX_CHANNEL.team
         ? true
         : selectedAgent
-          ? m.fromId === selectedAgent.id || m.toId === selectedAgent.id
+          ? // Only the human's own conversation with this agent; its talk with teammates is in Team.
+            (m.fromId === selectedAgent.id && m.toId === USER_ID) ||
+            (m.fromId === USER_ID && m.toId === selectedAgent.id)
           : selectedTask
             ? m.taskId === selectedTask.id
             : false) &&
@@ -243,7 +245,7 @@ export function InboxPage({ filter, setFilter }: { filter: string; setFilter: (s
                   one. Not on the scroller: the Composer beside it already uses this key. */}
               <div key={filter} className="flex min-h-full w-full flex-col">
                 {isNeeds ? (
-                  <NeedsList tasks={pending.tasks} questions={pending.messages} />
+                  <NeedsList tasks={pending.tasks} questions={pending.messages} failed={pending.failed} />
                 ) : (
                   <>
                     {items.length === 0 && outgoing.length === 0 && (
@@ -621,7 +623,7 @@ function MessageRow({
         {(act || m.decision || m.urgent || m.status !== MESSAGE_STATUS.delivered) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {act && <Badge variant={act.variant}>{t(act.key)}</Badge>}
-            {m.decision && (
+            {m.decision && m.status !== MESSAGE_STATUS.failed && (
               <Badge variant="outline">
                 {t(m.decision === DECISION.approve ? 'inbox.approved' : 'inbox.returned')}
               </Badge>
@@ -858,12 +860,19 @@ function EmptyThread({ kind, onAddAgent }: { kind: 'needs' | 'noAgents' | 'conve
   );
 }
 
-function NeedsList({ tasks, questions }: { tasks: Task[]; questions: Message[] }) {
+function NeedsList({ tasks, questions, failed }: { tasks: Task[]; questions: Message[]; failed: Message[] }) {
   const reviews = tasks.filter((task) => task.status === TASK_STATUS.review);
   const blocked = tasks.filter((task) => task.status !== TASK_STATUS.review);
-  if (!tasks.length && !questions.length) return <EmptyThread kind="needs" />;
+  if (!tasks.length && !questions.length && !failed.length) return <EmptyThread kind="needs" />;
   return (
     <div className="grid gap-8">
+      {failed.length > 0 && (
+        <NeedsSection title={t('inbox.stopped')} count={failed.length}>
+          {failed.map((m) => (
+            <NeedFailure key={m.id} message={m} />
+          ))}
+        </NeedsSection>
+      )}
       {reviews.length > 0 && (
         <NeedsSection title={t('inbox.toReview')} count={reviews.length}>
           {reviews.map((task) => (
@@ -968,6 +977,43 @@ function NeedTask({ task }: { task: Task }) {
               </Button>
             )}
           </form>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+/** Mail that never ran: a failed turn, a hub restart or the loop guard. The human runs it again or lets it go. */
+function NeedFailure({ message: m }: { message: Message }) {
+  const h = useHub();
+  const name = (id: string) =>
+    id === USER_ID ? t('common.you') : id === HUB_ID ? t('common.hub') : (h.agentById(id)?.name ?? id);
+  return (
+    <Card className="gap-0 p-4">
+      <div className="flex items-start gap-3">
+        <Avatar agent={h.agentById(m.toId)} size={32} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-2 text-sm">
+            <span className="font-medium">
+              {name(m.fromId)} → {name(m.toId)}
+            </span>
+            <span className="text-xs text-muted-foreground">{timeOf(m.createdAt)}</span>
+          </div>
+          {m.subject && <div className="mt-1 font-medium">{m.subject}</div>}
+          {m.holdReason && <p className="mt-1 text-sm/6 text-destructive">{m.holdReason}</p>}
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" onClick={() => h.attempt(() => api.retryMessage(m.id), t('inbox.retryQueued'))}>
+              <RotateCcw />
+              {t('inbox.retry')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => h.attempt(() => api.dismissMessage(m.id), t('inbox.dismissed'))}
+            >
+              {t('inbox.dismiss')}
+            </Button>
+          </div>
         </div>
       </div>
     </Card>
