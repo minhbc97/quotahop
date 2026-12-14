@@ -6,6 +6,7 @@ import {
   Bot,
   House,
   Inbox,
+  Cpu,
   Moon,
   Plus,
   Settings,
@@ -28,8 +29,10 @@ import { AGENT_THREAD, INBOX_CHANNEL, InboxPage, TASK_THREAD } from '@/features/
 import { HomePage } from '@/features/home/HomePage';
 import { TasksPage } from '@/features/tasks/TasksPage';
 import { WorkflowsPage } from '@/features/workflows/WorkflowsPage';
-import { AgentsPage, AgentDetail, LeadAgentDialog } from '@/features/agents/AgentsPage';
+import { AgentsPage, AgentDetail } from '@/features/agents/AgentsPage';
+import { FirstRunWizard } from '@/features/guide/FirstRunWizard';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { EnginesPage } from '@/features/engines/EnginesPage';
 import { ReportsPage, useUnseenReportCount } from '@/features/reports/ReportsPage';
 import { UsageMeters } from '@/features/usage/UsageMeters';
 import { GettingStarted } from '@/features/guide/GettingStarted';
@@ -52,6 +55,7 @@ const iconMap: Record<(typeof PAGE)[keyof typeof PAGE], typeof Inbox> = {
   workflows: WorkflowIcon,
   reports: FileChartColumn,
   agents: Bot,
+  engines: Cpu,
   settings: Settings,
 } as const;
 
@@ -82,6 +86,8 @@ function WorkspaceShell() {
   const [filter, setFilter] = useState<string>(INBOX_CHANNEL.team);
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [isShortcutsOpen, setShortcutsOpen] = useState(false);
+  const [isSetupOpen, setSetupOpen] = useState(false);
+  const [isFirstRunActive, setFirstRunActive] = useState(false);
   const chordTimerRef = useRef<number | null>(null);
   const awaitingGoRef = useRef(false);
   const needs = waitingOnUser(h.tasks, h.messages);
@@ -89,6 +95,9 @@ function WorkspaceShell() {
   const createAgent = page === PAGE.agents && parts[1] === 'new';
   const agentPage = page === PAGE.agents && parts[1] && !createAgent ? parts[1] : null;
   const isInbox = page === PAGE.inbox;
+  useEffect(() => {
+    if (h.ready && !h.agents.some((agent) => agent.isOrchestrator)) setFirstRunActive(true);
+  }, [h.ready, h.agents]);
   const openInbox = useCallback(
     (channel: string) => {
       navigate(PAGE.inbox);
@@ -263,15 +272,27 @@ function WorkspaceShell() {
                   ) : (
                     <AgentsPage openCreate={createAgent} />
                   )
+                ) : page === PAGE.engines ? (
+                  <EnginesPage />
                 ) : (
-                  <SettingsPage />
+                  <SettingsPage onStartSetup={() => setSetupOpen(true)} />
                 )}
               </div>
             )}
           </motion.main>
         </AnimatePresence>
       </div>
-      {h.ready && !h.agents.some((agent) => agent.isOrchestrator) && <LeadAgentDialog />}
+      {h.ready && (
+        <FirstRunWizard
+          open={isSetupOpen || isFirstRunActive}
+          onOpenChange={(open) => setSetupOpen(open)}
+          onDone={(agentId) => {
+            setSetupOpen(false);
+            setFirstRunActive(false);
+            openInbox(AGENT_THREAD + agentId);
+          }}
+        />
+      )}
       <CommandPalette
         open={isCommandOpen}
         onOpenChange={setCommandOpen}
@@ -305,7 +326,7 @@ function SidebarItem({
       aria-current={isActive ? 'page' : undefined}
       className={cn(
         'h-9 w-full justify-start gap-2.5 px-2.5 font-normal hover:bg-sidebar-accent',
-        isActive ? 'bg-sidebar-accent font-medium' : 'text-muted-foreground',
+        isActive ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground',
       )}
     >
       {children}
@@ -331,7 +352,7 @@ function AppHeader() {
     <>
       <header className="flex h-18 shrink-0 items-center bg-sidebar">
         <div className="flex w-60 shrink-0 items-center gap-2.5 px-6">
-          <div className="grid size-8 place-items-center rounded-lg bg-primary">
+          <div className="grid size-8 place-items-center rounded-lg bg-brand">
             <img src="/agent-hub-mark.svg" alt="" aria-hidden="true" className="size-6" />
           </div>
           <span className="text-sm font-semibold tracking-tight">{t('app.brand')}</span>

@@ -31,10 +31,10 @@ import {
   toggleArgPreset,
   workTokens,
   type Agent,
+  type EngineDefaults,
   type EngineInfo,
   type TokenTotal,
 } from '@/lib/api';
-import { WorkspaceMenu } from '@/components/WorkspaceMenu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
@@ -48,7 +48,6 @@ import { Label } from '@/components/ui/label';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { i18n, t } from '@/lib/i18n';
@@ -58,7 +57,6 @@ import { AgentTips } from '@/features/guide/AgentTips';
 import { Markdown } from '@/components/Markdown';
 import { AgentTerminal } from '@/components/AgentTerminal';
 import { EngineSetup } from '@/components/EngineSetup';
-import { COACHMARK, Coachmark } from '@/components/Coachmark';
 import {
   Avatar,
   Caption,
@@ -168,19 +166,6 @@ export function AgentsPage({ openCreate = false }: { openCreate?: boolean }) {
         agent={agent}
       />
     </>
-  );
-}
-
-export function LeadAgentDialog() {
-  return (
-    <AgentEditor
-      open
-      agent={null}
-      isLeadAgent
-      close={() => {
-        if (location.hash === `#/${PAGE.agents}/new`) location.hash = `/${PAGE.agents}`;
-      }}
-    />
   );
 }
 
@@ -316,50 +301,55 @@ function ArgsField({
   );
 }
 
-/** New agents start on Claude with that engine's defaults (e.g. edits allowed, since headless turns cannot ask). */
-function formValues(agent: Agent | null, engines: EngineInfo[], isLeadAgent: boolean): AgentForm {
+/** New agents start from workspace defaults; existing agent values remain the source of truth. */
+function formValues(agent: Agent | null, engines: EngineInfo[], defaults?: EngineDefaults): AgentForm {
   const claude = engines.find((e) => e.id === ENGINE.claude);
   // An agent saved before fallback flags existed runs its fallback on that engine's defaults; show them.
-  const fallbackDefaults = engines.find((e) => e.id === agent?.fallbackEngine)?.defaultExtraArgs ?? '';
+  const engine = agent ? agent.engine : (defaults?.engine ?? ENGINE.claude);
+  const fallbackEngine = agent ? agent.fallbackEngine : (defaults?.fallbackEngine ?? null);
+  const fallbackDefaults = engines.find((e) => e.id === fallbackEngine)?.defaultExtraArgs ?? '';
   return {
     name: agent?.name ?? '',
     avatarSeed: agent ? agent.avatarSeed || agent.name : randomAvatarSeed(),
     tint: agent?.tint ?? AVATAR_TINTS[0],
     role: agent?.role ?? '',
     goal: agent?.goal ?? '',
-    engine: agent?.engine ?? ENGINE.claude,
-    model: agent?.model ?? '',
-    command: agent?.command ?? claude?.defaultCommand ?? '',
-    extraArgs: agent?.extraArgs ?? claude?.defaultExtraArgs ?? '',
-    isolation: agent?.isolation ?? (agent?.engine === ENGINE.openrouter ? ISOLATION.shared : ISOLATION.worktree),
+    engine,
+    model: agent ? agent.model : (defaults?.model ?? ''),
+    command: agent
+      ? agent.command
+      : (defaults?.command ??
+        engines.find((item) => item.id === engine)?.defaultCommand ??
+        claude?.defaultCommand ??
+        ''),
+    extraArgs: agent
+      ? agent.extraArgs
+      : (defaults?.extraArgs ??
+        engines.find((item) => item.id === engine)?.defaultExtraArgs ??
+        claude?.defaultExtraArgs ??
+        ''),
+    isolation: agent?.isolation ?? (engine === ENGINE.openrouter ? ISOLATION.shared : ISOLATION.worktree),
     cwd: agent?.cwd ?? '',
-    isOrchestrator: agent?.isOrchestrator ?? isLeadAgent,
+    isOrchestrator: agent?.isOrchestrator ?? false,
     resetPolicy: agent?.resetPolicy ?? RESET_POLICY.context,
     resetValue: agent?.resetValue ?? DEFAULT_CONTEXT_LIMIT,
     isLean: agent?.isLean ?? false,
     mcpServers: agent?.mcpServers ?? [],
     allowedCommands: agent?.allowedCommands ?? [],
-    fallbackEngine: agent?.fallbackEngine ?? null,
-    fallbackModel: agent?.fallbackModel ?? '',
-    fallbackExtraArgs: agent?.fallbackExtraArgs || fallbackDefaults,
+    fallbackEngine,
+    fallbackModel: agent ? agent.fallbackModel : (defaults?.fallbackModel ?? ''),
+    fallbackExtraArgs: agent
+      ? agent.fallbackExtraArgs || fallbackDefaults
+      : defaults?.fallbackExtraArgs || fallbackDefaults,
   };
 }
 
-function AgentEditor({
-  open,
-  close,
-  agent,
-  isLeadAgent = false,
-}: {
-  open: boolean;
-  close: () => void;
-  agent: Agent | null;
-  isLeadAgent?: boolean;
-}) {
+function AgentEditor({ open, close, agent }: { open: boolean; close: () => void; agent: Agent | null }) {
   const h = useHub();
   const engines = h.meta?.engines;
-  const [v, setV] = useState(() => formValues(agent, engines ?? [], isLeadAgent));
-  useEffect(() => setV(formValues(agent, engines ?? [], isLeadAgent)), [agent, open, engines, isLeadAgent]);
+  const defaults = h.ws?.settings.engineDefaults;
+  const [v, setV] = useState(() => formValues(agent, engines ?? [], defaults));
+  useEffect(() => setV(formValues(agent, engines ?? [], defaults)), [agent, open, engines, defaults]);
   // Functional update: the engine picker sets two fields in one event.
   const set = <K extends keyof AgentForm>(k: K, x: AgentForm[K]) => setV((cur) => ({ ...cur, [k]: x }));
   // null until known. Git is only needed for worktree isolation; offices that are not code use the shared folder.
@@ -463,11 +453,9 @@ function AgentEditor({
                 set('fallbackExtraArgs', h.meta?.engines.find((e) => e.id === fallback)?.defaultExtraArgs ?? '');
               }}
             >
-              <Coachmark id={COACHMARK.fallbackEngine} side="top">
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-              </Coachmark>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_FALLBACK}>{t('agents.noFallback')}</SelectItem>
                 {fallbackChoices.map((engine) => (
@@ -608,12 +596,10 @@ function AgentEditor({
       )}
       {v.engine === ENGINE.claude && (
         <div className="grid gap-1.5">
-          <Coachmark id={COACHMARK.leanMode} side="top">
-            <Label className="flex w-fit items-center gap-2 font-normal">
-              <Switch checked={v.isLean} onCheckedChange={(x) => set('isLean', x)} />
-              {t('agents.leanMode')}
-            </Label>
-          </Coachmark>
+          <Label className="flex w-fit items-center gap-2 font-normal">
+            <Switch checked={v.isLean} onCheckedChange={(x) => set('isLean', x)} />
+            {t('agents.leanMode')}
+          </Label>
           <p className="text-xs/5 text-muted-foreground">{t('agents.leanModeHint')}</p>
         </div>
       )}
@@ -730,29 +716,6 @@ function AgentEditor({
     </div>
   );
   const body = <div className="min-h-0 flex-1 overflow-y-auto">{fields}</div>;
-  if (isLeadAgent) {
-    return (
-      <Dialog open={open}>
-        <DialogContent
-          className="flex max-h-[calc(100vh-3rem)] flex-col gap-0 p-0 sm:max-w-4xl"
-          showCloseButton={false}
-        >
-          <DialogHeader className="shrink-0 border-b px-6 py-5">
-            {/* The dialog cannot be closed, so it must offer the way to another workspace itself. */}
-            {h.workspaces.length > 1 && (
-              <div className="mb-2">
-                <WorkspaceMenu />
-              </div>
-            )}
-            <DialogTitle className="text-2xl font-semibold">{t('agents.createLeadAgent')}</DialogTitle>
-            <DialogDescription>{t('agents.firstAgentDescription')}</DialogDescription>
-          </DialogHeader>
-          {body}
-          {footer}
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
     <Sheet open={open} onOpenChange={(nextOpen) => !nextOpen && close()}>
       <SheetContent className="gap-0 data-[side=right]:sm:max-w-xl">

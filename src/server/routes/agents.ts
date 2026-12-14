@@ -13,7 +13,21 @@ on('GET', '/api/workspaces/:ws/agents', (_q, _r, p) => listAgents(needWorkspace(
 
 on('POST', '/api/workspaces/:ws/agents', async (req, _r, p) => {
   const ws = needWorkspace(p.ws!);
-  const fields = agentFields(await body(req), ws.id, null);
+  const defaults = ws.settings.engineDefaults;
+  const fields = agentFields(
+    {
+      engine: defaults.engine,
+      model: defaults.model,
+      command: defaults.command,
+      extraArgs: defaults.extraArgs,
+      fallbackEngine: defaults.fallbackEngine,
+      fallbackModel: defaults.fallbackModel,
+      fallbackExtraArgs: defaults.fallbackExtraArgs,
+      ...(await body(req)),
+    },
+    ws.id,
+    null,
+  );
   if (!fields.name) throw new HttpError(400, 'errors.agentNameRequired');
   const agent = createAgent({
     ...fields,
