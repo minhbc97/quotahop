@@ -5,6 +5,18 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-14
+
+### Changed
+
+- Refine settings layout and document design review
+- Fix engine controls and first-run wizard flow
+- Fix defaults for explicitly selected agent engines
+- Clarify settings and workflow guidance
+- Guide first-run workspace setup
+- Add engine management and workspace defaults
+- Refresh neutral UI foundation
+
 ## [0.6.11] - 2026-12-14
 
 ### Changed
