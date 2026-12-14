@@ -5,6 +5,7 @@ import {
   ENGINE,
   ENGINES,
   type Engine,
+  type EngineDefaults,
   type EngineArgPreset,
   type EngineInfo,
   type EngineStatus,
@@ -219,4 +220,25 @@ function isOnPath(binary: string): boolean | null {
 export function engineDefaults(engine: Engine): Pick<EngineInfo, 'defaultCommand' | 'defaultExtraArgs'> {
   const { defaultCommand, defaultExtraArgs } = BUILT_IN[engine];
   return { defaultCommand, defaultExtraArgs };
+}
+
+export function agentCreationDefaults(
+  input: Record<string, unknown>,
+  defaults: EngineDefaults,
+  supported: readonly Engine[],
+): Record<string, unknown> {
+  if (input.engine === undefined || input.engine === defaults.engine) return { ...defaults, ...input };
+  const engine = supported.find((id) => id === input.engine);
+  if (!engine) return input;
+  const engineDefaults = BUILT_IN[engine];
+  return {
+    engine,
+    model: '',
+    command: engineDefaults.defaultCommand,
+    extraArgs: engineDefaults.defaultExtraArgs,
+    fallbackEngine: null,
+    fallbackModel: '',
+    fallbackExtraArgs: '',
+    ...input,
+  };
 }

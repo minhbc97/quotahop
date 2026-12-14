@@ -8,26 +8,15 @@ import { emit } from '../events.ts';
 import { resetSession, stopTurn } from '../runner.ts';
 import { terminalOutput } from '../terminal.ts';
 import { on } from '../http/router.ts';
+import { agentCreationDefaults } from '../engines/catalog.ts';
 
 on('GET', '/api/workspaces/:ws/agents', (_q, _r, p) => listAgents(needWorkspace(p.ws!).id));
 
 on('POST', '/api/workspaces/:ws/agents', async (req, _r, p) => {
   const ws = needWorkspace(p.ws!);
   const defaults = ws.settings.engineDefaults;
-  const fields = agentFields(
-    {
-      engine: defaults.engine,
-      model: defaults.model,
-      command: defaults.command,
-      extraArgs: defaults.extraArgs,
-      fallbackEngine: defaults.fallbackEngine,
-      fallbackModel: defaults.fallbackModel,
-      fallbackExtraArgs: defaults.fallbackExtraArgs,
-      ...(await body(req)),
-    },
-    ws.id,
-    null,
-  );
+  const input = agentCreationDefaults(await body(req), defaults, SUPPORTED_ENGINES);
+  const fields = agentFields(input, ws.id, null);
   if (!fields.name) throw new HttpError(400, 'errors.agentNameRequired');
   const agent = createAgent({
     ...fields,
