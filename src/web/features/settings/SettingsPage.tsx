@@ -1,30 +1,23 @@
-import { EngineSetup } from '@/components/EngineSetup';
 import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BellRing,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
+  Bot,
   FolderGit2,
   Gauge,
-  Lightbulb,
   Route,
+  Search,
   Save,
-  TerminalSquare,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { PAGE, useHub } from '@/lib/hub';
-import { api, ENGINE, ROUTING, type Routing } from '@/lib/api';
+import { PAGE, useHashRoute, useHub } from '@/lib/hub';
+import { api, ROUTING, type Routing } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { t } from '@/lib/i18n';
-import { resetSeen } from '@/lib/coachmarks';
-import { COACHMARK, Coachmark } from '@/components/Coachmark';
 import { NOTIFICATION_KINDS, type NotificationKind } from '@/lib/notifications';
 import {
   setNotificationKindEnabled,
@@ -35,14 +28,17 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { ConfirmButton, Field, FolderField, PageHeading, SectionTitle, SwitchField } from '@/components/shared';
 
-export function SettingsPage() {
+export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
   const h = useHub();
+  const [, navigate] = useHashRoute();
   const ws = h.ws;
   const notificationSettings = useNotificationSettings();
   const supportsNotifications = typeof window !== 'undefined' && 'Notification' in window;
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(() =>
     supportsNotifications ? Notification.permission : 'default',
   );
+  const [section, setSection] = useState('workspace');
+  const [search, setSearch] = useState('');
   const [form, setForm] = useState<{
     name: string;
     repoPath: string;
@@ -106,276 +102,348 @@ export function SettingsPage() {
   if (!ws) return null;
   const directPairs = ws.settings.directPairs;
   const movesFolders = form.repoPath !== ws.repoPath || form.worktreesDir !== ws.worktreesDir;
+  const searchText = search.trim().toLocaleLowerCase();
+  const matches = (group: string, label: string) =>
+    searchText ? t(label).toLocaleLowerCase().includes(searchText) : section === group;
   return (
     <>
-      <PageHeading title={t('settings.title')} subtitle={t('settings.description')} />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <SettingsCard icon={<FolderGit2 />} title={t('workspace.workspace')} description={t('settings.workspaceHint')}>
-          <Field label={t('workspace.name')} isRequired>
-            <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Field>
-          <FolderField
-            label={t('workspace.repositoryPath')}
-            value={form.repoPath}
-            onChange={(repoPath) => setForm((current) => ({ ...current, repoPath }))}
-          />
-          <FolderField
-            label={t('workspace.worktreeDirectory')}
-            value={form.worktreesDir}
-            onChange={(worktreesDir) => setForm((current) => ({ ...current, worktreesDir }))}
-            placeholder={t('workspace.worktreePlaceholder')}
-          />
-          {movesFolders && (
-            <p className="flex gap-2 rounded-md bg-warning/10 p-3 text-xs/5 text-warning">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-              {t('settings.folderChangeWarning')}
-            </p>
-          )}
-          <Button
-            className="w-fit"
-            onClick={() =>
-              h.attempt(
-                () =>
-                  api.updateWorkspace(ws.id, {
-                    name: form.name,
-                    repoPath: form.repoPath,
-                    worktreesDir: form.worktreesDir,
-                  }),
-                t('settings.workspaceSaved'),
-              )
-            }
-          >
-            <Save />
-            {t('workspace.saveWorkspace')}
-          </Button>
-        </SettingsCard>
-        <SettingsCard icon={<Gauge />} title={t('settings.queue')} description={t('settings.queueHint')}>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Field label={t('settings.concurrentAgents')}>
-              <Input
-                type="number"
-                min="1"
-                value={form.maxConcurrent}
-                onChange={(e) => setForm({ ...form, maxConcurrent: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label={t('settings.runsPerHour')}>
-              <Input
-                type="number"
-                min="1"
-                value={form.maxTurnsPerHour}
-                onChange={(e) => setForm({ ...form, maxTurnsPerHour: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label={t('settings.timeoutMinutes')}>
-              <Input
-                type="number"
-                min="1"
-                value={form.turnTimeoutMin}
-                onChange={(e) => setForm({ ...form, turnTimeoutMin: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label={t('settings.maxHops')}>
-              <Input
-                type="number"
-                min="1"
-                value={form.maxHops}
-                onChange={(e) => setForm({ ...form, maxHops: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label={t('settings.leadBatchSec')}>
-              <Input
-                type="number"
-                min="0"
-                max="3600"
-                value={form.leadBatchSec}
-                onChange={(e) => setForm({ ...form, leadBatchSec: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label={t('settings.quotaPausePercent')}>
-              <Input
-                type="number"
-                min="1"
-                max="100"
-                value={form.quotaPausePercent}
-                onChange={(e) => setForm({ ...form, quotaPausePercent: Number(e.target.value) })}
-              />
-            </Field>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="grid gap-1">
+          <p className="text-xs text-muted-foreground">{t('settings.breadcrumb')}</p>
+          <PageHeading title={t('settings.title')} subtitle={t('settings.description')} />
+        </div>
+        <Button variant="outline" onClick={onStartSetup}>
+          {t('guide.setup.open')}
+        </Button>
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+        <aside className="grid h-fit gap-3 rounded-lg border bg-card p-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+            <Input
+              aria-label={t('settings.search')}
+              placeholder={t('settings.search')}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="pl-8"
+            />
           </div>
-          <p className="text-xs/5 text-muted-foreground">{t('settings.quotaPauseHint')}</p>
-          <Button
-            className="w-fit"
-            onClick={() =>
-              h.attempt(
-                () =>
-                  api.updateWorkspace(ws.id, {
-                    settings: {
-                      maxConcurrent: form.maxConcurrent,
-                      maxTurnsPerHour: form.maxTurnsPerHour,
-                      turnTimeoutMin: form.turnTimeoutMin,
-                      maxHops: form.maxHops,
-                      leadBatchSec: form.leadBatchSec,
-                      quotaPausePercent: form.quotaPausePercent,
-                    },
-                  }),
-                t('settings.queueSaved'),
-              )
-            }
+          <nav className="grid gap-1" aria-label={t('settings.groups.title')}>
+            {[
+              ['workspace', 'settings.groups.workspace'],
+              ['engines', 'settings.groups.engines'],
+              ['notifications', 'settings.groups.notifications'],
+              ['setup', 'settings.groups.setup'],
+              ['danger', 'settings.groups.danger'],
+            ].map(([id, label]) => (
+              <Button
+                key={id}
+                variant={section === id ? 'default' : 'ghost'}
+                size="sm"
+                className="w-full justify-start"
+                aria-pressed={section === id}
+                onClick={() => {
+                  setSection(id);
+                  setSearch('');
+                }}
+              >
+                {t(label)}
+              </Button>
+            ))}
+          </nav>
+        </aside>
+        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+          <SettingsCard
+            className={!matches('workspace', 'workspace.workspace') ? 'hidden' : undefined}
+            icon={<FolderGit2 />}
+            title={t('workspace.workspace')}
+            description={t('settings.workspaceHint')}
           >
-            <Save />
-            {t('settings.saveLimits')}
-          </Button>
-        </SettingsCard>
-        <SettingsCard icon={<Route />} title={t('settings.routing')} description={t('settings.routingHint')}>
-          <Field label={t('settings.communicationMode')}>
-            <Select
-              value={form.routing}
-              onValueChange={(v) => setForm({ ...form, routing: v === ROUTING.mesh ? ROUTING.mesh : ROUTING.star })}
-            >
-              <SelectTrigger className="w-64">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="star">{t('agents.starThroughTheOrchestrator')}</SelectItem>
-                <SelectItem value="mesh">{t('agents.meshAgentsCanTalkDirectly')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          {form.routing === ROUTING.mesh && (
-            <div>
-              <div className="mb-2 text-sm">{t('inbox.allowDirectMessages')}</div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {h.agents.flatMap((a, i) =>
-                  h.agents.slice(i + 1).map((b) => {
-                    const pair = [a.name, b.name] as [string, string];
-                    // Pairs are unordered: a pair saved as [b, a] is the same link.
-                    const isPair = (p: [string, string]) => p.includes(a.name) && p.includes(b.name);
-                    const checked = directPairs.some(isPair);
-                    return (
-                      <SwitchField
-                        key={pair.join(':')}
-                        size="sm"
-                        className="rounded-sm border px-3 py-2"
-                        checked={checked}
-                        onChange={() => {
-                          const next = checked ? directPairs.filter((p) => !isPair(p)) : [...directPairs, pair];
-                          h.attempt(() => api.updateWorkspace(ws.id, { settings: { directPairs: next } }));
-                        }}
-                        label={
-                          <>
-                            {a.name} <ArrowLeftRight className="size-3.5" aria-hidden="true" /> {b.name}
-                          </>
-                        }
-                      />
-                    );
-                  }),
-                )}
-              </div>
-            </div>
-          )}
-          <Button
-            className="w-fit"
-            onClick={() =>
-              h.attempt(
-                () =>
-                  api.updateWorkspace(ws.id, {
-                    settings: {
-                      routing: form.routing,
-                      directPairs,
-                    },
-                  }),
-                t('settings.routingSaved'),
-              )
-            }
-          >
-            <Save />
-            {t('settings.saveRouting')}
-          </Button>
-        </SettingsCard>
-        <SettingsCard
-          icon={<BellRing />}
-          title={t('notifications.settingsTitle')}
-          description={t('notifications.settingsDescription')}
-        >
-          {!supportsNotifications ? (
-            <p className="text-sm text-muted-foreground">{t('notifications.unsupported')}</p>
-          ) : (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {t('notifications.permissionStatus', {
-                  status: t(`notifications.permission.${notificationPermission}`),
-                })}
+            <Field label={t('workspace.name')} isRequired>
+              <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
+            <FolderField
+              label={t('workspace.repositoryPath')}
+              value={form.repoPath}
+              onChange={(repoPath) => setForm((current) => ({ ...current, repoPath }))}
+            />
+            <FolderField
+              label={t('workspace.worktreeDirectory')}
+              value={form.worktreesDir}
+              onChange={(worktreesDir) => setForm((current) => ({ ...current, worktreesDir }))}
+              placeholder={t('workspace.worktreePlaceholder')}
+            />
+            {movesFolders && (
+              <p className="flex gap-2 rounded-md bg-warning/10 p-3 text-xs/5 text-warning">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                {t('settings.folderChangeWarning')}
               </p>
-              {notificationPermission === 'denied' && (
-                <p className="text-sm text-muted-foreground">{t('notifications.permissionBlocked')}</p>
-              )}
-              {notificationPermission === 'default' && (
-                <Coachmark id={COACHMARK.notifications}>
+            )}
+            <Button
+              className="w-fit"
+              onClick={() =>
+                h.attempt(
+                  () =>
+                    api.updateWorkspace(ws.id, {
+                      name: form.name,
+                      repoPath: form.repoPath,
+                      worktreesDir: form.worktreesDir,
+                    }),
+                  t('settings.workspaceSaved'),
+                )
+              }
+            >
+              <Save />
+              {t('workspace.saveWorkspace')}
+            </Button>
+          </SettingsCard>
+          <SettingsCard
+            className={!matches('workspace', 'settings.queue') ? 'hidden' : undefined}
+            icon={<Gauge />}
+            title={t('settings.queue')}
+            description={t('settings.queueHint')}
+          >
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Field label={t('settings.concurrentAgents')}>
+                <Input
+                  type="number"
+                  min="1"
+                  value={form.maxConcurrent}
+                  onChange={(e) => setForm({ ...form, maxConcurrent: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t('settings.runsPerHour')}>
+                <Input
+                  type="number"
+                  min="1"
+                  value={form.maxTurnsPerHour}
+                  onChange={(e) => setForm({ ...form, maxTurnsPerHour: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t('settings.timeoutMinutes')}>
+                <Input
+                  type="number"
+                  min="1"
+                  value={form.turnTimeoutMin}
+                  onChange={(e) => setForm({ ...form, turnTimeoutMin: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t('settings.maxHops')}>
+                <Input
+                  type="number"
+                  min="1"
+                  value={form.maxHops}
+                  onChange={(e) => setForm({ ...form, maxHops: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t('settings.leadBatchSec')}>
+                <Input
+                  type="number"
+                  min="0"
+                  max="3600"
+                  value={form.leadBatchSec}
+                  onChange={(e) => setForm({ ...form, leadBatchSec: Number(e.target.value) })}
+                />
+              </Field>
+              <Field label={t('settings.quotaPausePercent')}>
+                <Input
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={form.quotaPausePercent}
+                  onChange={(e) => setForm({ ...form, quotaPausePercent: Number(e.target.value) })}
+                />
+              </Field>
+            </div>
+            <p className="text-xs/5 text-muted-foreground">{t('settings.quotaPauseHint')}</p>
+            <Button
+              className="w-fit"
+              onClick={() =>
+                h.attempt(
+                  () =>
+                    api.updateWorkspace(ws.id, {
+                      settings: {
+                        maxConcurrent: form.maxConcurrent,
+                        maxTurnsPerHour: form.maxTurnsPerHour,
+                        turnTimeoutMin: form.turnTimeoutMin,
+                        maxHops: form.maxHops,
+                        leadBatchSec: form.leadBatchSec,
+                        quotaPausePercent: form.quotaPausePercent,
+                      },
+                    }),
+                  t('settings.queueSaved'),
+                )
+              }
+            >
+              <Save />
+              {t('settings.saveLimits')}
+            </Button>
+          </SettingsCard>
+          <SettingsCard
+            className={!matches('workspace', 'settings.routing') ? 'hidden' : undefined}
+            icon={<Route />}
+            title={t('settings.routing')}
+            description={t('settings.routingHint')}
+          >
+            <Field label={t('settings.communicationMode')}>
+              <Select
+                value={form.routing}
+                onValueChange={(v) => setForm({ ...form, routing: v === ROUTING.mesh ? ROUTING.mesh : ROUTING.star })}
+              >
+                <SelectTrigger className="w-64">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="star">{t('agents.starThroughTheOrchestrator')}</SelectItem>
+                  <SelectItem value="mesh">{t('agents.meshAgentsCanTalkDirectly')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            {form.routing === ROUTING.mesh && (
+              <div>
+                <div className="mb-2 text-sm">{t('inbox.allowDirectMessages')}</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {h.agents.flatMap((a, i) =>
+                    h.agents.slice(i + 1).map((b) => {
+                      const pair = [a.name, b.name] as [string, string];
+                      // Pairs are unordered: a pair saved as [b, a] is the same link.
+                      const isPair = (p: [string, string]) => p.includes(a.name) && p.includes(b.name);
+                      const checked = directPairs.some(isPair);
+                      return (
+                        <SwitchField
+                          key={pair.join(':')}
+                          size="sm"
+                          className="rounded-sm border px-3 py-2"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked ? directPairs.filter((p) => !isPair(p)) : [...directPairs, pair];
+                            h.attempt(() => api.updateWorkspace(ws.id, { settings: { directPairs: next } }));
+                          }}
+                          label={
+                            <>
+                              {a.name} <ArrowLeftRight className="size-3.5" aria-hidden="true" /> {b.name}
+                            </>
+                          }
+                        />
+                      );
+                    }),
+                  )}
+                </div>
+              </div>
+            )}
+            <Button
+              className="w-fit"
+              onClick={() =>
+                h.attempt(
+                  () =>
+                    api.updateWorkspace(ws.id, {
+                      settings: {
+                        routing: form.routing,
+                        directPairs,
+                      },
+                    }),
+                  t('settings.routingSaved'),
+                )
+              }
+            >
+              <Save />
+              {t('settings.saveRouting')}
+            </Button>
+          </SettingsCard>
+          <SettingsCard
+            className={!matches('notifications', 'notifications.settingsTitle') ? 'hidden' : undefined}
+            icon={<BellRing />}
+            title={t('notifications.settingsTitle')}
+            description={t('notifications.settingsDescription')}
+          >
+            {!supportsNotifications ? (
+              <p className="text-sm text-muted-foreground">{t('notifications.unsupported')}</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t('notifications.permissionStatus', {
+                    status: t(`notifications.permission.${notificationPermission}`),
+                  })}
+                </p>
+                {notificationPermission === 'denied' && (
+                  <p className="text-sm text-muted-foreground">{t('notifications.permissionBlocked')}</p>
+                )}
+                {notificationPermission === 'default' && (
                   <Button variant="outline" className="w-fit" onClick={() => void requestNotificationPermission()}>
                     {t('notifications.enable')}
                   </Button>
-                </Coachmark>
-              )}
-              <SwitchField
-                label={t('notifications.enabled')}
-                checked={notificationSettings.enabled}
-                onChange={setNotificationsEnabled}
-              />
-              <div className="grid gap-2 border-l pl-4">
-                {NOTIFICATION_KINDS.map((kind: NotificationKind) => (
-                  <SwitchField
-                    key={kind}
-                    size="sm"
-                    label={t(`notifications.kind.${kind}`)}
-                    checked={notificationSettings.kinds[kind]}
-                    onChange={(checked) => setNotificationKindEnabled(kind, checked)}
-                  />
-                ))}
-              </div>
-              <p className="text-sm text-muted-foreground">{t('notifications.focusAssistHint')}</p>
-              <Button
-                variant="outline"
-                className="w-fit"
-                disabled={notificationPermission !== 'granted'}
-                onClick={sendTestNotification}
-              >
-                {t('notifications.sendTest')}
-              </Button>
-            </>
-          )}
-        </SettingsCard>
-        <EnginesCard />
-        <SettingsCard icon={<Lightbulb />} title={t('guide.settingsTitle')} description={t('guide.settingsHint')}>
-          <Button
-            variant="outline"
-            className="w-fit"
-            onClick={() => {
-              resetSeen();
-              toast.success(t('guide.guidesShown'));
-            }}
+                )}
+                <SwitchField
+                  label={t('notifications.enabled')}
+                  checked={notificationSettings.enabled}
+                  onChange={setNotificationsEnabled}
+                />
+                <div className="grid gap-2 border-l pl-4">
+                  {NOTIFICATION_KINDS.map((kind: NotificationKind) => (
+                    <SwitchField
+                      key={kind}
+                      size="sm"
+                      label={t(`notifications.kind.${kind}`)}
+                      checked={notificationSettings.kinds[kind]}
+                      onChange={(checked) => setNotificationKindEnabled(kind, checked)}
+                    />
+                  ))}
+                </div>
+                <p className="text-sm text-muted-foreground">{t('notifications.focusAssistHint')}</p>
+                <Button
+                  variant="outline"
+                  className="w-fit"
+                  disabled={notificationPermission !== 'granted'}
+                  onClick={sendTestNotification}
+                >
+                  {t('notifications.sendTest')}
+                </Button>
+              </>
+            )}
+          </SettingsCard>
+          <SettingsCard
+            className={!matches('engines', 'settings.engines') ? 'hidden' : undefined}
+            icon={<Bot />}
+            title={t('settings.engines')}
+            description={t('settings.enginesHint')}
           >
-            {t('guide.showAgain')}
-          </Button>
-        </SettingsCard>
-        <SettingsCard
-          icon={<TriangleAlert />}
-          title={t('settings.dangerZone')}
-          description={t('workspace.deleteConfirmation')}
-          className="ring-destructive/40 [&_h2]:text-destructive"
-        >
-          <ConfirmButton
-            className="w-fit"
-            title={t('workspace.deleteWorkspaceTitle', { name: ws.name })}
+            <Button variant="outline" className="w-fit" onClick={() => navigate(PAGE.engines)}>
+              {t('settings.openEngines')}
+            </Button>
+          </SettingsCard>
+          <SettingsCard
+            className={!matches('setup', 'guide.setup.title') ? 'hidden' : undefined}
+            icon={<Bot />}
+            title={t('guide.settingsTitle')}
+            description={t('guide.settingsHint')}
+          >
+            <Button variant="outline" className="w-fit" onClick={onStartSetup}>
+              {t('guide.setup.open')}
+            </Button>
+          </SettingsCard>
+          <SettingsCard
+            className={cn(
+              'ring-destructive/40 [&_h2]:text-destructive',
+              !matches('danger', 'settings.dangerZone') ? 'hidden' : undefined,
+            )}
+            icon={<TriangleAlert />}
+            title={t('settings.dangerZone')}
             description={t('workspace.deleteConfirmation')}
-            onConfirm={async () => {
-              if (await h.attempt(() => api.deleteWorkspace(ws.id), t('settings.workspaceDeleted')))
-                location.hash = `/${PAGE.inbox}`;
-            }}
           >
-            <Trash2 />
-            {t('workspace.deleteWorkspace')}
-          </ConfirmButton>
-        </SettingsCard>
+            <ConfirmButton
+              className="w-fit"
+              title={t('workspace.deleteWorkspaceTitle', { name: ws.name })}
+              description={t('workspace.deleteConfirmation')}
+              onConfirm={async () => {
+                if (await h.attempt(() => api.deleteWorkspace(ws.id), t('settings.workspaceDeleted')))
+                  location.hash = `/${PAGE.inbox}`;
+              }}
+            >
+              <Trash2 />
+              {t('workspace.deleteWorkspace')}
+            </ConfirmButton>
+          </SettingsCard>
+        </div>
       </div>
     </>
   );
@@ -407,50 +475,5 @@ function SettingsCard({
       </header>
       {children}
     </Card>
-  );
-}
-
-/** Which agent CLIs this computer can run; the same PATH check the agent form warns with. */
-function EnginesCard() {
-  const h = useHub();
-  return (
-    <SettingsCard icon={<TerminalSquare />} title={t('settings.engines')} description={t('settings.enginesHint')}>
-      <ul className="grid gap-2">
-        {(h.meta?.engines ?? []).map((engine) => (
-          <li key={engine.id} className="grid gap-1.5 rounded-md border px-3 py-2 text-sm">
-            <div className="flex items-center gap-3">
-              {engine.id === ENGINE.openrouter ? (
-                engine.configured ? (
-                  <CircleCheck className="size-4 text-success" />
-                ) : (
-                  <CircleHelp className="size-4 text-warning" />
-                )
-              ) : engine.installed === true ? (
-                <CircleCheck className="size-4 text-success" />
-              ) : engine.installed === false ? (
-                <CircleX className="size-4 text-destructive" />
-              ) : (
-                <CircleHelp className="size-4 text-muted-foreground" />
-              )}
-              <span className="font-medium">{engine.label}</span>
-              {!engine.supported && <Badge variant="outline">{t('settings.notSupportedYet')}</Badge>}
-              {engine.defaultCommand && (
-                <code className="ml-auto text-xs text-muted-foreground">{engine.defaultCommand}</code>
-              )}
-              <span className="w-32 text-right text-xs text-muted-foreground">
-                {engine.id === ENGINE.openrouter
-                  ? t(engine.configured ? 'settings.apiKeyConfigured' : 'settings.apiKeyMissing')
-                  : engine.installed === true
-                    ? t('settings.installed')
-                    : engine.installed === false
-                      ? t('settings.notOnPath')
-                      : t('settings.unknown')}
-              </span>
-            </div>
-            <EngineSetup engine={engine} />
-          </li>
-        ))}
-      </ul>
-    </SettingsCard>
   );
 }

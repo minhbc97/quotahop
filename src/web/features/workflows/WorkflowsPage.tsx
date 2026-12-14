@@ -1,15 +1,5 @@
-import { Fragment, useState } from 'react';
-import {
-  ArrowRight,
-  CalendarClock,
-  Clock3,
-  Code,
-  PenLine,
-  Pencil,
-  Play,
-  Plus,
-  Workflow as WorkflowIcon,
-} from 'lucide-react';
+import { useState } from 'react';
+import { CalendarClock, Clock3, PenLine, Pencil, Play, Plus, Workflow as WorkflowIcon } from 'lucide-react';
 import { useHub } from '@/lib/hub';
 import { api, TRIGGER_KIND, type Workflow, type WorkflowInput } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -22,10 +12,11 @@ import { WorkflowEditor } from './WorkflowEditor';
 function createWorkflowTemplates() {
   return [
     {
-      name: t('workflows.writeArticle'),
-      description: t('workflows.articleDescription'),
-      steps: [t('workflows.research'), t('workflows.writeDraft'), t('common.edit'), t('workflows.publish')],
+      name: t('workflows.fixFeature'),
+      description: t('workflows.fixFeatureDescription'),
+      steps: [t('workflows.implementFeature'), t('workflows.reviewChanges')],
       approval: 2,
+      assignments: [0, 1],
       icon: PenLine,
     },
     {
@@ -36,22 +27,10 @@ function createWorkflowTemplates() {
       cron: '0 9 * * 1',
       icon: CalendarClock,
     },
-    {
-      name: t('workflows.ticketDev'),
-      description: t('workflows.ticketDevDescription'),
-      steps: [
-        t('workflows.clarifyRequirements'),
-        t('workflows.implement'),
-        t('workflows.testStep'),
-        t('workflows.pmApproval'),
-      ],
-      approval: 3,
-      icon: Code,
-    },
   ];
 }
 
-type WorkflowTemplate = ReturnType<typeof createWorkflowTemplates>[number];
+type WorkflowTemplate = ReturnType<typeof createWorkflowTemplates>[number] & { assignments?: (number | null)[] };
 
 /** Form values for a new workflow: blank, or prefilled from a template. */
 function draftWorkflow(agentIds: string[], template?: WorkflowTemplate): WorkflowInput {
@@ -84,7 +63,7 @@ function draftWorkflow(agentIds: string[], template?: WorkflowTemplate): Workflo
     steps: template.steps.map((name, i) => ({
       id: uid(),
       name,
-      agentId: agentIds[i] ?? null,
+      agentId: template.assignments ? (agentIds[template.assignments[i] ?? -1] ?? null) : (agentIds[i] ?? null),
       instruction: t('workflows.completedStep', { name }),
       approval: i + 1 === template.approval,
       onReject: null,
@@ -131,6 +110,7 @@ export function WorkflowsPage() {
           </Button>
         }
       />
+      <p className="-mt-3 mb-6 max-w-3xl text-sm/6 text-muted-foreground">{t('workflows.whenToUse')}</p>
       <SectionTitle className="mb-3">{t('workflows.startFromATemplate')}</SectionTitle>
       <div className="mb-7 grid gap-3 md:grid-cols-3">
         {createWorkflowTemplates().map((x) => (
@@ -164,14 +144,22 @@ export function WorkflowsPage() {
                   {w.enabled ? t('workflows.enabled') : t('workflows.disabled')}
                 </Badge>
               </div>
-              <div className="my-4 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <ol className="my-4 grid gap-2" aria-label={t('workflows.stepList')}>
                 {w.steps.map((step, index) => (
-                  <Fragment key={step.id}>
-                    {index > 0 && <ArrowRight className="size-3" aria-hidden="true" />}
-                    <span>{step.name}</span>
-                  </Fragment>
+                  <li key={step.id} className="flex gap-3 border-l pl-3">
+                    <Badge variant="outline">{index + 1}</Badge>
+                    <div className="min-w-0">
+                      <p className="font-medium">{step.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t('workflows.runsBy', {
+                          name: step.agentId ? (h.agentById(step.agentId)?.name ?? t('common.you')) : t('common.you'),
+                        })}
+                      </p>
+                      {step.approval && <p className="text-xs text-primary">{t('workflows.youApproveAfter')}</p>}
+                    </div>
+                  </li>
                 ))}
-              </div>
+              </ol>
               <div className="mt-auto flex items-center justify-between border-t pt-3">
                 <span className="text-xs text-muted-foreground">
                   <Clock3 className="mr-1 inline size-3.5" />

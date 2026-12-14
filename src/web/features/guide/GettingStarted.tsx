@@ -1,6 +1,6 @@
 import { Circle, CircleCheck, X } from 'lucide-react';
 import { PAGE, useHashRoute, useHub } from '@/lib/hub';
-import { TASK_STATUS, USER_ID } from '@/lib/api';
+import { TASK_STATUS } from '@/lib/api';
 import { markSeen, useSeen } from '@/lib/coachmarks';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -17,11 +17,8 @@ export function GettingStarted() {
   const [, navigate] = useHashRoute();
   const isClosed = useSeen()(SEEN_ID);
   const steps = [
-    { id: 'addAgent', isDone: h.agents.some((a) => !a.isOrchestrator), to: `${PAGE.agents}/new` },
-    { id: 'sendMessage', isDone: h.messages.some((m) => m.fromId === USER_ID), to: PAGE.home },
     { id: 'createTask', isDone: h.tasks.length > 0, to: PAGE.tasks },
     { id: 'reviewTask', isDone: h.tasks.some((task) => task.status === TASK_STATUS.done), to: PAGE.tasks },
-    { id: 'createWorkflow', isDone: h.workflows.length > 0, to: PAGE.workflows },
   ];
   const doneCount = steps.filter((step) => step.isDone).length;
   if (isClosed || !h.ready || !h.ws || doneCount === steps.length) return null;
