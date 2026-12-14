@@ -56,8 +56,8 @@ export function HomePage({ openAgent, openNeeds }: { openAgent: (id: string) => 
             variant="ghost"
             onClick={openNeeds}
             className={cn(
-              'h-auto gap-3 rounded-lg border-2 border-foreground px-4 py-2 comic-shadow-sm',
-              needs.count ? '-rotate-1 bg-warning text-background hover:bg-warning/90' : 'bg-card',
+              'h-auto gap-3 rounded-lg border px-4 py-2',
+              needs.count ? 'border-warning bg-warning/10 hover:bg-warning/15' : 'border-border bg-card',
             )}
           >
             <CircleHelp />

@@ -60,6 +60,10 @@ function saveSettings(next: NotificationSettings) {
   notifyListeners();
 }
 
+export function setNotificationSettings(next: NotificationSettings) {
+  saveSettings({ enabled: next.enabled, kinds: { ...next.kinds } });
+}
+
 export function setNotificationsEnabled(enabled: boolean) {
   saveSettings({ ...settings, enabled });
 }

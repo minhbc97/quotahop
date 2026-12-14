@@ -19,11 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { t } from '@/lib/i18n';
 import { NOTIFICATION_KINDS, type NotificationKind } from '@/lib/notifications';
-import {
-  setNotificationKindEnabled,
-  setNotificationsEnabled,
-  useNotificationSettings,
-} from '@/lib/notification-settings';
+import { setNotificationSettings, useNotificationSettings } from '@/lib/notification-settings';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { ConfirmButton, Field, FolderField, PageHeading, SectionTitle, SwitchField } from '@/components/shared';
@@ -33,6 +29,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
   const [, navigate] = useHashRoute();
   const ws = h.ws;
   const notificationSettings = useNotificationSettings();
+  const [notificationDraft, setNotificationDraft] = useState(notificationSettings);
   const supportsNotifications = typeof window !== 'undefined' && 'Notification' in window;
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(() =>
     supportsNotifications ? Notification.permission : 'default',
@@ -50,6 +47,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
     leadBatchSec: number;
     quotaPausePercent: number;
     routing: Routing;
+    directPairs: [string, string][];
   }>({
     name: '',
     repoPath: '',
@@ -61,6 +59,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
     leadBatchSec: 180,
     quotaPausePercent: 100,
     routing: ROUTING.star,
+    directPairs: [],
   });
   useEffect(() => {
     if (ws)
@@ -75,8 +74,10 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
         leadBatchSec: ws.settings.leadBatchSec,
         quotaPausePercent: ws.settings.quotaPausePercent,
         routing: ws.settings.routing,
+        directPairs: ws.settings.directPairs,
       });
   }, [ws]);
+  useEffect(() => setNotificationDraft(notificationSettings), [notificationSettings]);
   useEffect(() => {
     if (!supportsNotifications) return;
     const refreshPermission = () => setNotificationPermission(Notification.permission);
@@ -99,17 +100,29 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
       icon: '/agent-hub-mark.svg',
     });
   };
+  const saveNotificationDraft = () => {
+    setNotificationSettings(notificationDraft);
+    toast.success(t('settings.notificationsSaved'));
+  };
   if (!ws) return null;
-  const directPairs = ws.settings.directPairs;
   const movesFolders = form.repoPath !== ws.repoPath || form.worktreesDir !== ws.worktreesDir;
   const searchText = search.trim().toLocaleLowerCase();
-  const matches = (group: string, label: string) =>
-    searchText ? t(label).toLocaleLowerCase().includes(searchText) : section === group;
+  const matches = (group: string, ...labels: string[]) =>
+    searchText ? labels.some((label) => t(label).toLocaleLowerCase().includes(searchText)) : section === group;
+  const sectionTitle = {
+    workspace: t('workspace.workspace'),
+    queue: t('settings.queue'),
+    routing: t('settings.routing'),
+    engines: t('settings.engines'),
+    notifications: t('notifications.settingsTitle'),
+    setup: t('guide.settingsTitle'),
+    danger: t('settings.dangerZone'),
+  }[section];
   return (
-    <>
+    <div className="mx-auto w-full max-w-5xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
-          <p className="text-xs text-muted-foreground">{t('settings.breadcrumb')}</p>
+          <p className="text-xs text-muted-foreground">{t('settings.breadcrumb', { section: sectionTitle })}</p>
           <PageHeading title={t('settings.title')} subtitle={t('settings.description')} />
         </div>
         <Button variant="outline" onClick={onStartSetup}>
@@ -131,6 +144,8 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
           <nav className="grid gap-1" aria-label={t('settings.groups.title')}>
             {[
               ['workspace', 'settings.groups.workspace'],
+              ['queue', 'settings.queue'],
+              ['routing', 'settings.routing'],
               ['engines', 'settings.groups.engines'],
               ['notifications', 'settings.groups.notifications'],
               ['setup', 'settings.groups.setup'],
@@ -138,9 +153,9 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             ].map(([id, label]) => (
               <Button
                 key={id}
-                variant={section === id ? 'default' : 'ghost'}
+                variant="ghost"
                 size="sm"
-                className="w-full justify-start"
+                className={cn('w-full justify-start', section === id && 'bg-accent font-medium text-accent-foreground')}
                 aria-pressed={section === id}
                 onClick={() => {
                   setSection(id);
@@ -152,23 +167,37 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             ))}
           </nav>
         </aside>
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <div className="grid max-w-3xl min-w-0 items-start gap-4">
           <SettingsCard
-            className={!matches('workspace', 'workspace.workspace') ? 'hidden' : undefined}
+            className={
+              !matches(
+                'workspace',
+                'workspace.workspace',
+                'workspace.name',
+                'workspace.repositoryPath',
+                'workspace.worktreeDirectory',
+              )
+                ? 'hidden'
+                : undefined
+            }
             icon={<FolderGit2 />}
             title={t('workspace.workspace')}
             description={t('settings.workspaceHint')}
           >
-            <Field label={t('workspace.name')} isRequired>
+            <Field label={t('workspace.name')} isRequired layout="row" description={t('settings.help.workspaceName')}>
               <Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
             <FolderField
               label={t('workspace.repositoryPath')}
+              description={t('settings.help.repositoryPath')}
+              layout="row"
               value={form.repoPath}
               onChange={(repoPath) => setForm((current) => ({ ...current, repoPath }))}
             />
             <FolderField
               label={t('workspace.worktreeDirectory')}
+              description={t('settings.help.worktreesDir')}
+              layout="row"
               value={form.worktreesDir}
               onChange={(worktreesDir) => setForm((current) => ({ ...current, worktreesDir }))}
               placeholder={t('workspace.worktreePlaceholder')}
@@ -198,13 +227,30 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             </Button>
           </SettingsCard>
           <SettingsCard
-            className={!matches('workspace', 'settings.queue') ? 'hidden' : undefined}
+            className={
+              !matches(
+                'queue',
+                'settings.queue',
+                'settings.concurrentAgents',
+                'settings.runsPerHour',
+                'settings.timeoutMinutes',
+                'settings.maxHops',
+                'settings.leadBatchSec',
+                'settings.quotaPausePercent',
+              )
+                ? 'hidden'
+                : undefined
+            }
             icon={<Gauge />}
             title={t('settings.queue')}
             description={t('settings.queueHint')}
           >
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label={t('settings.concurrentAgents')}>
+            <div className="grid gap-0">
+              <Field
+                label={t('settings.concurrentAgents')}
+                layout="row"
+                description={t('settings.help.concurrentAgents')}
+              >
                 <Input
                   type="number"
                   min="1"
@@ -212,7 +258,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onChange={(e) => setForm({ ...form, maxConcurrent: Number(e.target.value) })}
                 />
               </Field>
-              <Field label={t('settings.runsPerHour')}>
+              <Field label={t('settings.runsPerHour')} layout="row" description={t('settings.help.runsPerHour')}>
                 <Input
                   type="number"
                   min="1"
@@ -220,7 +266,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onChange={(e) => setForm({ ...form, maxTurnsPerHour: Number(e.target.value) })}
                 />
               </Field>
-              <Field label={t('settings.timeoutMinutes')}>
+              <Field label={t('settings.timeoutMinutes')} layout="row" description={t('settings.help.timeoutMinutes')}>
                 <Input
                   type="number"
                   min="1"
@@ -228,7 +274,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onChange={(e) => setForm({ ...form, turnTimeoutMin: Number(e.target.value) })}
                 />
               </Field>
-              <Field label={t('settings.maxHops')}>
+              <Field label={t('settings.maxHops')} layout="row" description={t('settings.help.maxHops')}>
                 <Input
                   type="number"
                   min="1"
@@ -236,7 +282,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onChange={(e) => setForm({ ...form, maxHops: Number(e.target.value) })}
                 />
               </Field>
-              <Field label={t('settings.leadBatchSec')}>
+              <Field label={t('settings.leadBatchSec')} layout="row" description={t('settings.help.leadBatchSec')}>
                 <Input
                   type="number"
                   min="0"
@@ -245,7 +291,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onChange={(e) => setForm({ ...form, leadBatchSec: Number(e.target.value) })}
                 />
               </Field>
-              <Field label={t('settings.quotaPausePercent')}>
+              <Field label={t('settings.quotaPausePercent')} layout="row" description={t('settings.quotaPauseHint')}>
                 <Input
                   type="number"
                   min="1"
@@ -255,7 +301,6 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                 />
               </Field>
             </div>
-            <p className="text-xs/5 text-muted-foreground">{t('settings.quotaPauseHint')}</p>
             <Button
               className="w-fit"
               onClick={() =>
@@ -280,12 +325,20 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             </Button>
           </SettingsCard>
           <SettingsCard
-            className={!matches('workspace', 'settings.routing') ? 'hidden' : undefined}
+            className={
+              !matches('routing', 'settings.routing', 'settings.communicationMode', 'inbox.allowDirectMessages')
+                ? 'hidden'
+                : undefined
+            }
             icon={<Route />}
             title={t('settings.routing')}
             description={t('settings.routingHint')}
           >
-            <Field label={t('settings.communicationMode')}>
+            <Field
+              label={t('settings.communicationMode')}
+              layout="row"
+              description={t('settings.help.communicationMode')}
+            >
               <Select
                 value={form.routing}
                 onValueChange={(v) => setForm({ ...form, routing: v === ROUTING.mesh ? ROUTING.mesh : ROUTING.star })}
@@ -301,23 +354,27 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             </Field>
             {form.routing === ROUTING.mesh && (
               <div>
-                <div className="mb-2 text-sm">{t('inbox.allowDirectMessages')}</div>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-0 border-t">
+                  <p className="py-3 text-sm text-muted-foreground">{t('settings.help.directMessages')}</p>
                   {h.agents.flatMap((a, i) =>
                     h.agents.slice(i + 1).map((b) => {
                       const pair = [a.name, b.name] as [string, string];
                       // Pairs are unordered: a pair saved as [b, a] is the same link.
                       const isPair = (p: [string, string]) => p.includes(a.name) && p.includes(b.name);
-                      const checked = directPairs.some(isPair);
+                      const checked = form.directPairs.some(isPair);
                       return (
                         <SwitchField
                           key={pair.join(':')}
                           size="sm"
-                          className="rounded-sm border px-3 py-2"
+                          className="w-full justify-between border-b py-3 last:border-0"
+                          description={t('settings.help.directMessages')}
+                          layout="row"
                           checked={checked}
                           onChange={() => {
-                            const next = checked ? directPairs.filter((p) => !isPair(p)) : [...directPairs, pair];
-                            h.attempt(() => api.updateWorkspace(ws.id, { settings: { directPairs: next } }));
+                            const next = checked
+                              ? form.directPairs.filter((savedPair) => !isPair(savedPair))
+                              : [...form.directPairs, pair];
+                            setForm((current) => ({ ...current, directPairs: next }));
                           }}
                           label={
                             <>
@@ -339,7 +396,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                     api.updateWorkspace(ws.id, {
                       settings: {
                         routing: form.routing,
-                        directPairs,
+                        directPairs: form.directPairs,
                       },
                     }),
                   t('settings.routingSaved'),
@@ -351,7 +408,16 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             </Button>
           </SettingsCard>
           <SettingsCard
-            className={!matches('notifications', 'notifications.settingsTitle') ? 'hidden' : undefined}
+            className={
+              !matches(
+                'notifications',
+                'notifications.settingsTitle',
+                'notifications.enabled',
+                ...NOTIFICATION_KINDS.map((kind) => `notifications.kind.${kind}`),
+              )
+                ? 'hidden'
+                : undefined
+            }
             icon={<BellRing />}
             title={t('notifications.settingsTitle')}
             description={t('notifications.settingsDescription')}
@@ -375,17 +441,28 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                 )}
                 <SwitchField
                   label={t('notifications.enabled')}
-                  checked={notificationSettings.enabled}
-                  onChange={setNotificationsEnabled}
+                  description={t('settings.help.notificationsEnabled')}
+                  className="w-full justify-between border-b py-4"
+                  layout="row"
+                  checked={notificationDraft.enabled}
+                  onChange={(enabled) => setNotificationDraft((current) => ({ ...current, enabled }))}
                 />
-                <div className="grid gap-2 border-l pl-4">
+                <div className="grid gap-0">
                   {NOTIFICATION_KINDS.map((kind: NotificationKind) => (
                     <SwitchField
                       key={kind}
                       size="sm"
                       label={t(`notifications.kind.${kind}`)}
-                      checked={notificationSettings.kinds[kind]}
-                      onChange={(checked) => setNotificationKindEnabled(kind, checked)}
+                      description={t('settings.help.notificationKinds')}
+                      className="w-full justify-between border-b py-3 last:border-0"
+                      layout="row"
+                      checked={notificationDraft.kinds[kind]}
+                      onChange={(checked) =>
+                        setNotificationDraft((current) => ({
+                          ...current,
+                          kinds: { ...current.kinds, [kind]: checked },
+                        }))
+                      }
                     />
                   ))}
                 </div>
@@ -397,6 +474,10 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                   onClick={sendTestNotification}
                 >
                   {t('notifications.sendTest')}
+                </Button>
+                <Button className="w-fit" onClick={saveNotificationDraft}>
+                  <Save />
+                  {t('settings.saveNotifications')}
                 </Button>
               </>
             )}
@@ -445,7 +526,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
           </SettingsCard>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

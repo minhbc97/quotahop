@@ -218,21 +218,29 @@ export function Caption({ className, children }: { className?: string; children:
 /** A switch with its text; the whole row toggles it. */
 export function SwitchField({
   label,
+  description,
   checked,
   onChange,
   size,
   className,
+  layout = 'inline',
 }: {
   label: React.ReactNode;
+  description?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   size?: 'sm' | 'default';
   className?: string;
+  layout?: 'inline' | 'row';
 }) {
   return (
     <Label className={cn('font-normal', className)}>
-      <Switch size={size} checked={checked} onCheckedChange={onChange} />
-      {label}
+      {layout === 'inline' && <Switch size={size} checked={checked} onCheckedChange={onChange} />}
+      <span className="min-w-0">
+        <span className="block">{label}</span>
+        {description && <span className="mt-1 block text-sm text-muted-foreground">{description}</span>}
+      </span>
+      {layout === 'row' && <Switch size={size} checked={checked} onCheckedChange={onChange} />}
     </Label>
   );
 }
@@ -241,23 +249,37 @@ export function SwitchField({
 export function Field({
   label: name,
   isRequired = false,
+  description,
+  layout = 'stacked',
   children,
 }: {
   label: string;
   isRequired?: boolean;
+  description?: string;
+  layout?: 'stacked' | 'row';
   children: React.ReactNode;
 }) {
   return (
-    <label className="grid gap-1.5 text-sm">
-      <span className="text-muted-foreground">
-        {name}
-        {isRequired && (
-          <span aria-hidden className="ml-0.5 text-destructive">
-            *
-          </span>
-        )}
+    <label
+      className={cn(
+        'text-sm',
+        layout === 'row'
+          ? 'flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between'
+          : 'grid gap-1.5',
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        <span className={layout === 'row' ? 'block font-medium' : 'text-muted-foreground'}>
+          {name}
+          {isRequired && (
+            <span aria-hidden className="ml-0.5 text-destructive">
+              *
+            </span>
+          )}
+        </span>
+        {description && <span className="mt-1 block text-sm text-muted-foreground">{description}</span>}
       </span>
-      {children}
+      <span className={layout === 'row' ? 'w-full min-w-0 sm:max-w-sm' : 'contents'}>{children}</span>
     </label>
   );
 }
@@ -268,12 +290,16 @@ export function FolderField({
   onChange,
   placeholder,
   isRequired = false,
+  description,
+  layout = 'stacked',
 }: {
   label: string;
   value: string;
   onChange: (path: string) => void;
   placeholder?: string;
   isRequired?: boolean;
+  description?: string;
+  layout?: 'stacked' | 'row';
 }) {
   const id = useId();
   const [isPicking, setPicking] = useState(false);
@@ -289,22 +315,39 @@ export function FolderField({
     }
   };
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id} className="font-normal text-muted-foreground">
-        {label}
-        {isRequired && (
-          <span aria-hidden className="-ml-1.5 text-destructive">
-            *
-          </span>
+    <div
+      className={cn(
+        layout === 'row'
+          ? 'flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between'
+          : 'grid gap-1.5',
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <Label
+          htmlFor={id}
+          className={cn('font-normal text-muted-foreground', layout === 'row' && 'font-medium text-foreground')}
+        >
+          {label}
+          {isRequired && (
+            <span aria-hidden className="ml-0.5 text-destructive">
+              *
+            </span>
+          )}
+        </Label>
+        {description && (
+          <p id={`${id}-description`} className="mt-1 text-sm text-muted-foreground">
+            {description}
+          </p>
         )}
-      </Label>
-      <div className="flex gap-2">
+      </div>
+      <div className={cn('flex gap-2', layout === 'row' && 'w-full min-w-0 sm:max-w-sm')}>
         <Input
           id={id}
           value={value}
           required={isRequired}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
+          aria-describedby={description ? `${id}-description` : undefined}
         />
         <Button type="button" variant="outline" disabled={isPicking} onClick={pick}>
           <FolderOpen />
