@@ -344,9 +344,10 @@ export const PAGE = {
   home: 'home',
   inbox: 'inbox',
   tasks: 'tasks',
-  workflows: 'workflows',
-  reports: 'reports',
   agents: 'agents',
+  engines: 'engines',
+  reports: 'reports',
+  workflows: 'workflows',
   settings: 'settings',
 } as const;
 
