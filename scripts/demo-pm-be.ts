@@ -20,6 +20,8 @@ const work = resolve(dataDir, 'work');
 mkdirSync(work, { recursive: true });
 
 const ws = db.createWorkspace({ name: 'demo' });
+// Lead turns start at once here; batching teammate reports would only slow the run.
+db.updateWorkspace(ws.id, { settings: { ...db.getWorkspace(ws.id)!.settings, leadBatchSec: 0 } });
 const common = {
   workspaceId: ws.id,
   engine: ENGINE.claude,

@@ -118,6 +118,8 @@ export interface WorkspaceSettings {
   turnTimeoutMin: number;
   /** Agent-to-agent messages allowed in one chain before a human must step in (stops ping-pong loops). */
   maxHops: number;
+  /** Seconds a teammate's inform or done waits for the lead, so several wake it in one turn; 0 sends each at once. */
+  leadBatchSec: number;
   /** Hold mail while the engine's plan usage is at or above this percent; 100 only stops at the limit itself. */
   quotaPausePercent: number;
 }
@@ -130,6 +132,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   maxTurnsPerHour: 30,
   turnTimeoutMin: 30,
   maxHops: 8,
+  leadBatchSec: 180,
   quotaPausePercent: 100,
 };
 

@@ -51,6 +51,7 @@ export function SettingsPage() {
     maxTurnsPerHour: number;
     turnTimeoutMin: number;
     maxHops: number;
+    leadBatchSec: number;
     quotaPausePercent: number;
     routing: Routing;
   }>({
@@ -61,6 +62,7 @@ export function SettingsPage() {
     maxTurnsPerHour: 30,
     turnTimeoutMin: 30,
     maxHops: 8,
+    leadBatchSec: 180,
     quotaPausePercent: 100,
     routing: ROUTING.star,
   });
@@ -74,6 +76,7 @@ export function SettingsPage() {
         maxTurnsPerHour: ws.settings.maxTurnsPerHour,
         turnTimeoutMin: ws.settings.turnTimeoutMin,
         maxHops: ws.settings.maxHops,
+        leadBatchSec: ws.settings.leadBatchSec,
         quotaPausePercent: ws.settings.quotaPausePercent,
         routing: ws.settings.routing,
       });
@@ -180,6 +183,15 @@ export function SettingsPage() {
                 onChange={(e) => setForm({ ...form, maxHops: Number(e.target.value) })}
               />
             </Field>
+            <Field label={t('settings.leadBatchSec')}>
+              <Input
+                type="number"
+                min="0"
+                max="3600"
+                value={form.leadBatchSec}
+                onChange={(e) => setForm({ ...form, leadBatchSec: Number(e.target.value) })}
+              />
+            </Field>
             <Field label={t('settings.quotaPausePercent')}>
               <Input
                 type="number"
@@ -202,6 +214,7 @@ export function SettingsPage() {
                       maxTurnsPerHour: form.maxTurnsPerHour,
                       turnTimeoutMin: form.turnTimeoutMin,
                       maxHops: form.maxHops,
+                      leadBatchSec: form.leadBatchSec,
                       quotaPausePercent: form.quotaPausePercent,
                     },
                   }),

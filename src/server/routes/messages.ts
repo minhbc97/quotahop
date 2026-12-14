@@ -3,7 +3,7 @@ import { HttpError } from '../http/errors.ts';
 import { body, rawBody, str } from '../http/request.ts';
 import { needWorkspace } from '../api/validation.ts';
 import { deleteAttachment, readAttachment, resolveAttachments, saveAttachment } from '../attachments.ts';
-import { listMessages, referencedAttachmentIds, tokenTotals, getTask } from '../db.ts';
+import { listMessages, referencedAttachmentIds, tokenTotals, getTask, getMessage } from '../db.ts';
 import { dismissMessage, retryMessage, sendFromUser, tick } from '../bus.ts';
 import { hubEvents, type HubEvent } from '../events.ts';
 import { HANDLED, on } from '../http/router.ts';
@@ -66,6 +66,11 @@ on('POST', '/api/workspaces/:ws/messages', async (req, _r, p) => {
   return msg;
 });
 
+on('GET', '/api/messages/:id', (_q, _r, p) => {
+  const msg = getMessage(p.id!);
+  if (!msg) throw new HttpError(404, 'errors.messageNotFound');
+  return msg;
+});
 on('POST', '/api/messages/:id/retry', (_q, _r, p) => retryMessage(p.id!));
 on('POST', '/api/messages/:id/dismiss', (_q, _r, p) => dismissMessage(p.id!));
 

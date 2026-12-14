@@ -515,6 +515,7 @@ function dispatchAll(): void {
       }
       const pending = pendingFor(agent.id);
       if (!pending.length) continue;
+      if (agent.isOrchestrator && pending.every((m) => canWaitForBatch(m, ws))) continue;
       if (ws.settings.quotaPausePercent < FULL_PERCENT) refreshUsage();
 
       const engine = pickEngine(agent);
@@ -533,6 +534,20 @@ function dispatchAll(): void {
       start(agent, next, team, engine);
     }
   }
+}
+
+/**
+ * A teammate's report to the lead (inform, done) waits up to `leadBatchSec`, so a burst of reports costs the lead one
+ * turn instead of one each. Anything else in its queue (the human, the hub, a question, urgent mail) sends them all now.
+ */
+export function canWaitForBatch(m: Message, ws: Workspace): boolean {
+  return (
+    m.fromId !== USER_ID &&
+    m.fromId !== HUB_ID &&
+    !m.urgent &&
+    (m.act === ACT.inform || m.act === ACT.done) &&
+    Date.now() - Date.parse(m.createdAt) < ws.settings.leadBatchSec * 1000
+  );
 }
 
 /**

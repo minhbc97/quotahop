@@ -341,6 +341,7 @@
     "sprintStartRequired": "Cần ngày bắt đầu sprint để làm báo cáo sprint.",
     "reportWriterInvalid": "Người viết nhận xét phải là agent trong workspace này.",
     "reportKindInvalid": "Loại báo cáo không hợp lệ.",
+    "messageNotFound": "Không tìm thấy tin nhắn.",
     "reportNotFound": "Không tìm thấy báo cáo."
   },
   "home": {
@@ -473,6 +474,7 @@
     "workspaceDeleted": "Đã xoá workspace",
     "workspaceSaved": "Đã lưu workspace",
     "maxHops": "Tin agent liên tiếp tối đa",
+    "leadBatchSec": "Số giây PM chờ để gom báo cáo của team",
     "quotaPausePercent": "Dừng khi hạn mức đạt (%)",
     "quotaPauseHint": "Engine đạt mức này thì hub giữ tin chờ reset hoặc chuyển sang engine dự phòng; lượt đang chạy vẫn chạy nốt. 100 là chỉ dừng khi hết hạn mức. Engine không báo phần trăm thì không áp dụng."
   },

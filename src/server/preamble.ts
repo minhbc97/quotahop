@@ -57,6 +57,15 @@ export function preamble(
   } else {
     routing = `Send only to ${orchestrator.name} or "user". Messages to other teammates are rerouted to ${orchestrator.name}.`;
   }
+  // Reports are what the lead reads all day: short ones keep its turns cheap and its summaries to the human clear.
+  const reportLines =
+    orchestrator && !agent.isOrchestrator
+      ? [
+          `- Reports to ${orchestrator.name} (inform, done): first line is the outcome (DONE, PASS, FAIL or BLOCKED) and one`,
+          '  sentence. Then at most 5 short lines with only what the lead needs to act: findings with file:line, checks run.',
+          `  ${orchestrator.name} reads only the first ${LEAD_MAX_BODY} characters; anything longer is cut.`,
+        ]
+      : [];
 
   return [
     `You are "${agent.name}", an AI agent on a team run by agent-hub (workspace "${ws.name}").`,
@@ -73,6 +82,7 @@ export function preamble(
     '- act: request = ask for work, query = ask a question, inform = share a result, done = your task is finished,',
     '  needs_human = (to "user") you need a human decision or approval before continuing.',
     `- ${routing}`,
+    ...reportLines,
     '- Incoming messages start with a header like [From: name | act: ... | task: T-12 | subject: ...] (task only when the message belongs to one). Answer teammates via the outbox, not in your reply.',
     '- Do not message back just to say thanks or acknowledge. Send a message only when it moves the work forward.',
     // A lead that polled for its teammates inside its own turn held its dispatches back until the turn timed out.
@@ -114,6 +124,8 @@ function hubApiLines(ws: Workspace): string[] {
     '  PATCH /api/agents/<id> {"role"|"goal"|"paused"}; POST /api/agents/<id>/new-session so a changed role applies now.',
     `- Tasks: GET ${w}/tasks; PATCH /api/tasks/<id> {"title"|"body"|"assigneeId"|"status"}, status one of ${TASK_STATUSES.join(', ')}.`,
     `- Workflows: GET ${w}/workflows; PATCH /api/workflows/<id>; POST /api/workflows/<id>/run {"title","body"}.`,
+    '- Messages: GET /api/messages/<id> returns one message in full, for a teammate report that was cut. Fetch it only',
+    '  when you must pass its details on; otherwise act on the summary.',
     "- Ask the user first (needs_human) before deleting anything, and before setting or changing an agent's engine flags:",
     '  command, extraArgs, fallbackExtraArgs, allowedCommands, mcpServers, isolation or cwd. They decide what it may do on this machine.',
   ];
@@ -124,11 +136,15 @@ export interface AttachmentFile {
   path: string;
 }
 
+/** A teammate's message to the lead is cut here; the lead fetches the rest only when it needs it. */
+export const LEAD_MAX_BODY = 1500;
+
 export function formatIncoming(
   m: Message,
   fromName: string,
   taskKey?: string,
   attachments: AttachmentFile[] = [],
+  maxBody?: number,
 ): string {
   const head = [
     `From: ${fromName}`,
@@ -140,7 +156,11 @@ export function formatIncoming(
     .filter(Boolean)
     .join(' | ');
   const parts = [`[${head}]`];
-  if (m.body) parts.push(m.body);
+  if (maxBody && m.body.length > maxBody)
+    parts.push(
+      `${m.body.slice(0, maxBody)}\n[${m.body.length - maxBody} more characters cut. Full text: curl -s "$HUB_URL/api/messages/${m.id}"]`,
+    );
+  else if (m.body) parts.push(m.body);
   if (attachments.length) {
     const lines = attachments.map((a) => `- ${a.path} (${a.name})`).join('\n');
     parts.push(`Attached images (inspect them directly with your file-reading tool):\n${lines}`);

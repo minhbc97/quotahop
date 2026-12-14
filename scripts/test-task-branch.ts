@@ -35,6 +35,8 @@ writeFileSync(resolve(repo, 'main.txt'), 'one\n');
 commit('first');
 
 const ws = db.createWorkspace({ name: 'code', repoPath: repo, worktreesDir: trees });
+// Lead turns start at once here; batching teammate reports would only slow the run.
+db.updateWorkspace(ws.id, { settings: { ...db.getWorkspace(ws.id)!.settings, leadBatchSec: 0 } });
 const fake = {
   workspaceId: ws.id,
   engine: ENGINE.custom,

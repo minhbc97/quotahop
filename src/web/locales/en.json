@@ -341,7 +341,8 @@
     "sprintStartRequired": "Sprint reports need a sprint start date.",
     "reportWriterInvalid": "The summary writer must be an agent in this workspace.",
     "reportKindInvalid": "Unknown report kind.",
-    "reportNotFound": "Report not found."
+    "reportNotFound": "Report not found.",
+    "messageNotFound": "Message not found."
   },
   "home": {
     "composer": "Brief {{name}}… type / to attach a file or folder",
@@ -473,6 +474,7 @@
     "workspaceDeleted": "Workspace deleted",
     "workspaceSaved": "Workspace saved",
     "maxHops": "Max agent messages in a row",
+    "leadBatchSec": "Seconds the lead waits to batch teammate reports",
     "quotaPausePercent": "Pause at quota (%)",
     "quotaPauseHint": "At this level the hub holds messages until the reset or uses the fallback engine; a running turn finishes. 100 pauses only when the quota is used up. Engines that report no percentage are not affected."
   },

@@ -1,4 +1,13 @@
-import { ISOLATION, RESET_POLICY, AGENT_STATUS, RUN_STATUS, TASK_STATUS, type Engine } from '../shared/contracts.ts';
+import {
+  ISOLATION,
+  RESET_POLICY,
+  AGENT_STATUS,
+  RUN_STATUS,
+  TASK_STATUS,
+  USER_ID,
+  HUB_ID,
+  type Engine,
+} from '../shared/contracts.ts';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,7 +43,7 @@ import { emit } from './events.ts';
 import { liveInput, type LiveInput } from './live-input.ts';
 import { openTerminal, type TerminalWriter } from './terminal.ts';
 import { enterTask, leaveTask, saveInterrupted } from './task-branch.ts';
-import { formatIncoming, preamble, type AttachmentFile, type Brief } from './preamble.ts';
+import { LEAD_MAX_BODY, formatIncoming, preamble, type AttachmentFile, type Brief } from './preamble.ts';
 import { attachmentPath, attachmentsDir } from './attachments.ts';
 import { isTaskBrief, taskBrief } from './workflow.ts';
 
@@ -189,6 +198,7 @@ async function takeTurn(
       m.fromName,
       m.message.taskId ? getTask(m.message.taskId)?.key : undefined,
       messageAttachmentFiles(m.message),
+      current.isOrchestrator && m.message.fromId !== USER_ID && m.message.fromId !== HUB_ID ? LEAD_MAX_BODY : undefined,
     ),
   );
   const mail =

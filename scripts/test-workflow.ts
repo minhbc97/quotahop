@@ -431,8 +431,50 @@ await settle(loops.id);
 assert.equal(agentMail().length, 7);
 assert.equal(agentMail().filter((m) => m.status === MESSAGE_STATUS.failed).length, 1);
 
+// Lead batching: a teammate's report waits for the batch window; the human, the hub, questions and urgent mail do not.
+{
+  const batchWs = { ...ws, settings: { ...ws.settings, leadBatchSec: 180 } };
+  const report = (patch: Partial<Parameters<typeof db.createMessage>[0]> = {}) => ({
+    ...db.createMessage({
+      workspaceId: ws.id,
+      fromId: writer.id,
+      toId: editor.id,
+      act: 'inform',
+      body: 'r',
+      status: MESSAGE_STATUS.delivered,
+    }),
+    ...patch,
+  });
+  assert.ok(bus.canWaitForBatch(report(), batchWs), 'a fresh teammate report waits');
+  assert.ok(bus.canWaitForBatch(report({ act: 'done' }), batchWs));
+  assert.ok(!bus.canWaitForBatch(report({ act: 'query' }), batchWs), 'a question goes at once');
+  assert.ok(!bus.canWaitForBatch(report({ urgent: true }), batchWs));
+  assert.ok(!bus.canWaitForBatch(report({ fromId: USER_ID }), batchWs), 'the human never waits');
+  assert.ok(!bus.canWaitForBatch(report({ createdAt: new Date(Date.now() - 181_000).toISOString() }), batchWs));
+  assert.ok(!bus.canWaitForBatch(report(), { ...ws, settings: { ...ws.settings, leadBatchSec: 0 } }), '0 turns it off');
+}
+
+// A long teammate report is cut for the lead, with the way to fetch the rest.
+{
+  const { formatIncoming, LEAD_MAX_BODY } = await import('../src/server/preamble.ts');
+  const long = {
+    ...db.createMessage({
+      workspaceId: ws.id,
+      fromId: writer.id,
+      toId: editor.id,
+      act: 'inform',
+      body: 'x'.repeat(LEAD_MAX_BODY + 10),
+      status: MESSAGE_STATUS.delivered,
+    }),
+  };
+  const cut = formatIncoming(long, 'writer', undefined, [], LEAD_MAX_BODY);
+  assert.ok(cut.includes(`10 more characters cut`) && cut.includes(`/api/messages/${long.id}`));
+  assert.ok(formatIncoming(long, 'writer').includes('x'.repeat(LEAD_MAX_BODY + 10)), 'others get it whole');
+}
+
 // Delegation: the worker learns the new task's key from the header, and the delegator is woken with the result.
 const delegation = db.createWorkspace({ name: 'delegation' });
+db.updateWorkspace(delegation.id, { settings: { ...db.getWorkspace(delegation.id)!.settings, leadBatchSec: 0 } });
 const delegator = db.createAgent({ ...fake, workspaceId: delegation.id, name: 'lead', isOrchestrator: true });
 const worker = db.createAgent({ ...fake, workspaceId: delegation.id, name: 'worker' });
 const delegate = (subject: string) =>
