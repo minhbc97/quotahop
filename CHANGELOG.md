@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-14
+
+### Changed
+
+- Keep agent threads to the human's own chat, list stopped mail in Needs you, require clear questions
+
 ## [0.6.9] - 2026-12-11
 
 ### Changed
