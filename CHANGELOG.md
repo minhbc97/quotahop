@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-14
+
+### Changed
+
+- Batch teammate reports for the lead and cut long ones
+
 ## [0.6.10] - 2026-12-14
 
 ### Changed
