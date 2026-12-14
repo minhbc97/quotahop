@@ -26,4 +26,5 @@ export const qk = {
     ['workspaceFiles', wsId, kind ?? 'all', q] as const,
   terminal: (agentId: string) => ['terminal', agentId] as const,
   usage: ['usage'] as const,
+  engineStatuses: ['engineStatuses'] as const,
 };

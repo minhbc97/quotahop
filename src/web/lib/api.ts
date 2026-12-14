@@ -2,6 +2,7 @@ import type {
   McpServerInput,
   Agent,
   Attachment,
+  EngineStatus,
   Message,
   Meta,
   Report,
@@ -94,6 +95,8 @@ export type {
   WorkspaceSettings,
 } from '../../shared/contracts.ts';
 
+export type { EngineDefaults } from '../../shared/contracts.ts';
+
 export const attachmentUrl = (ws: string, id: string) => `/api/workspaces/${ws}/attachments/${id}`;
 
 async function parseError(res: Response): Promise<Error> {
@@ -121,6 +124,8 @@ export const api = {
       `/api/workspaces/${ws}/files?q=${encodeURIComponent(q)}${kind ? `&kind=${kind}` : ''}`,
     ),
   usage: (refresh = false) => call<UsageReport>('GET', refresh ? '/api/usage?refresh' : '/api/usage'),
+  engineStatuses: (refresh = false) =>
+    call<EngineStatus[]>('GET', refresh ? '/api/engines/status?refresh' : '/api/engines/status'),
   pickFolder: (opts?: { mode?: 'folder' | 'file'; initialDir?: string }) =>
     call<{ path: string | null }>('POST', '/api/folders/pick', opts ?? {}),
   addMcpServer: (server: McpServerInput) => call('POST', '/api/mcp-servers', server),

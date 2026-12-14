@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -7,6 +7,7 @@ import {
   type Engine,
   type EngineArgPreset,
   type EngineInfo,
+  type EngineStatus,
   type EngineModel,
 } from '../../shared/contracts.ts';
 import { DATA_DIR } from '../db.ts';
@@ -15,6 +16,9 @@ import { OPENROUTER_API_KEY_ENV } from './openrouter.ts';
 /** Edit this file to add or replace models per engine without a code change: {"claude":[{"id":"...","label":"..."}]} */
 const MODELS_OVERRIDE_FILE = join(DATA_DIR, 'models.json');
 const WHICH_TIMEOUT_MS = 3000;
+const VERSION_TIMEOUT_MS = 3000;
+const STATUS_CACHE_MS = 60_000;
+let statusCache: { at: number; statuses: Promise<EngineStatus[]> } | null = null;
 
 /**
  * Built-in lists are a floor so the picker is never empty; the model field stays free text, so an outdated
@@ -133,6 +137,37 @@ export function engineCatalog(supported: readonly Engine[]): EngineInfo[] {
       argPresets: base.argPresets,
     };
   });
+}
+
+/** Read CLI availability and versions without inspecting any sign-in or credential files. */
+export function engineStatuses(supported: readonly Engine[], refresh = false): Promise<EngineStatus[]> {
+  if (!refresh && statusCache && Date.now() - statusCache.at < STATUS_CACHE_MS) return statusCache.statuses;
+  const statuses = Promise.all(
+    engineCatalog(supported).map(
+      (engine) =>
+        new Promise<EngineStatus>((resolve) => {
+          if (!engine.defaultCommand || engine.installed !== true) {
+            resolve({ engine: engine.id, installed: engine.installed, version: null });
+            return;
+          }
+          execFile(
+            engine.defaultCommand,
+            ['--version'],
+            { timeout: VERSION_TIMEOUT_MS, windowsHide: true, shell: process.platform === 'win32' },
+            (error, stdout) => {
+              resolve({
+                engine: engine.id,
+                installed: engine.installed,
+                version: error ? null : (stdout.trim().split(/\r?\n/)[0]?.slice(0, 100) ?? null),
+              });
+            },
+          );
+        }),
+    ),
+  );
+  statusCache = { at: Date.now(), statuses };
+  statuses.catch(() => (statusCache = null));
+  return statuses;
 }
 
 /** A broken override file must not empty the pickers: invalid content falls back to the built-in lists. */

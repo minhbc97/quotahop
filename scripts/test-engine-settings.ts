@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { ENGINE, ENGINES } from '../src/shared/contracts.ts';
+import { engineStatuses } from '../src/server/engines/catalog.ts';
+import { settingsFields } from '../src/server/api/validation.ts';
+
+const engineDefaults = {
+  engine: ENGINE.codex,
+  model: 'gpt-6.2-sol',
+  command: 'codex',
+  extraArgs: '-c sandbox_mode="workspace-write"',
+  fallbackEngine: ENGINE.claude,
+  fallbackModel: '',
+  fallbackExtraArgs: '--permission-mode acceptEdits',
+};
+
+assert.deepEqual(settingsFields({ engineDefaults }, 'workspace-test').engineDefaults, engineDefaults);
+assert.throws(
+  () => settingsFields({ engineDefaults: { ...engineDefaults, engine: 'unknown' } }, 'workspace-test'),
+  (error: unknown) => error instanceof Error && error.message === 'errors.fieldInvalid',
+);
+assert.throws(
+  () => settingsFields({ engineDefaults: { ...engineDefaults, fallbackEngine: ENGINE.codex } }, 'workspace-test'),
+  (error: unknown) => error instanceof Error && error.message === 'errors.fieldInvalid',
+);
+assert.throws(
+  () => settingsFields({ engineDefaults: { ...engineDefaults, command: 'x'.repeat(301) } }, 'workspace-test'),
+  (error: unknown) => error instanceof Error && error.message === 'errors.fieldInvalid',
+);
+
+const statuses = await engineStatuses(ENGINES);
+assert.deepEqual(
+  statuses.map((status) => status.engine),
+  ENGINES,
+);
+for (const status of statuses) {
+  assert.ok(status.installed === true || status.installed === false || status.installed === null);
+  assert.ok(status.version === null || typeof status.version === 'string');
+}

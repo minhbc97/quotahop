@@ -158,6 +158,33 @@ export function settingsFields(v: unknown, workspaceId: string): Partial<Workspa
   if (!v || typeof v !== 'object') throw new HttpError(400, 'errors.settingsInvalid');
   const s = v as Record<string, unknown>;
   const out: Partial<WorkspaceSettings> = {};
+  if (s.engineDefaults !== undefined) {
+    if (!s.engineDefaults || typeof s.engineDefaults !== 'object' || Array.isArray(s.engineDefaults))
+      throw new HttpError(400, 'errors.settingsInvalid');
+    const defaults = s.engineDefaults as Record<string, unknown>;
+    const engine = ENGINES.find((id) => id === defaults.engine);
+    const fallback =
+      defaults.fallbackEngine === null || defaults.fallbackEngine === ''
+        ? null
+        : FALLBACK_ENGINES.find((id) => id === defaults.fallbackEngine);
+    if (!engine || !isEngineSupported(engine) || (defaults.fallbackEngine && !fallback) || fallback === engine)
+      throw new HttpError(400, 'errors.fieldInvalid', { field: 'engineDefaults' });
+    const text = (key: string, max: number) => {
+      const value = defaults[key] ?? '';
+      if (typeof value !== 'string' || value.length > max)
+        throw new HttpError(400, 'errors.fieldInvalid', { field: `engineDefaults.${key}` });
+      return value.trim();
+    };
+    out.engineDefaults = {
+      engine,
+      model: text('model', 100),
+      command: text('command', 300),
+      extraArgs: text('extraArgs', 1000),
+      fallbackEngine: fallback ?? null,
+      fallbackModel: text('fallbackModel', 100),
+      fallbackExtraArgs: text('fallbackExtraArgs', 1000),
+    };
+  }
   if (s.routing !== undefined) {
     if (s.routing !== ROUTING.star && s.routing !== ROUTING.mesh) throw new HttpError(400, 'errors.routingInvalid');
     out.routing = s.routing;

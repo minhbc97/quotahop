@@ -109,6 +109,7 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
 };
 
 export interface WorkspaceSettings {
+  engineDefaults: EngineDefaults;
   reports: ReportSettings;
   routing: Routing;
   /** Agent-name pairs allowed to talk directly when routing is mesh. */
@@ -124,7 +125,26 @@ export interface WorkspaceSettings {
   quotaPausePercent: number;
 }
 
+export interface EngineDefaults {
+  engine: Engine;
+  model: string;
+  command: string;
+  extraArgs: string;
+  fallbackEngine: Engine | null;
+  fallbackModel: string;
+  fallbackExtraArgs: string;
+}
+
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  engineDefaults: {
+    engine: ENGINE.claude,
+    model: '',
+    command: 'claude',
+    extraArgs: '--permission-mode acceptEdits',
+    fallbackEngine: null,
+    fallbackModel: '',
+    fallbackExtraArgs: '',
+  },
   reports: DEFAULT_REPORT_SETTINGS,
   routing: ROUTING.star,
   directPairs: [],
@@ -382,6 +402,12 @@ export interface EngineInfo {
   models: EngineModel[];
   /** Common flags the form offers as on/off choices, so nobody has to know the CLI's syntax. */
   argPresets: EngineArgPreset[];
+}
+
+export interface EngineStatus {
+  engine: Engine;
+  installed: boolean | null;
+  version: string | null;
 }
 
 /** One flag set of an engine's CLI; the UI names it by `agents.argPreset.<id>`. */
