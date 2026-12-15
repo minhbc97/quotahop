@@ -1,13 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { TERMINAL_KIND, type TerminalLine } from '../../shared/contracts.ts';
+import { TERMINAL_KIND, type Agent, type TerminalLine } from '../../shared/contracts.ts';
 import { isRecord, parseJsonLine } from './json.ts';
+import { profileHome } from './profile-home.ts';
 import { EMPTY_USAGE, q, type EngineAdapter } from './types.ts';
 
 const CODEX_HOME = process.env.CODEX_HOME ?? join(homedir(), '.codex');
-const CODEX_SESSIONS = join(CODEX_HOME, 'sessions');
-const CODEX_CONFIG = join(CODEX_HOME, 'config.toml');
 
 /** `[mcp_servers.<name>]` table headers; the name may be bare or quoted. */
 const MCP_SERVER_HEADER = /^\s*\[\s*mcp_servers\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*\]/gm;
@@ -21,13 +20,15 @@ export function codexMcpServers(toml = readConfig()): string[] {
   return [...toml.matchAll(MCP_SERVER_HEADER)].map((m) => m[1] ?? m[2] ?? m[3]);
 }
 
-function readConfig(): string {
+function readConfig(home = CODEX_HOME): string {
   try {
-    return readFileSync(CODEX_CONFIG, 'utf8');
+    return readFileSync(join(home, 'config.toml'), 'utf8');
   } catch {
     return '';
   }
 }
+
+const homeOf = (agent: Agent | undefined) => (agent && profileHome(agent.engine, agent.engineProfile)) ?? CODEX_HOME;
 
 /** With servers picked, every other configured one is switched off for the turn; none picked keeps them all. */
 export function codexMcpArgs(picked: string[], configured = codexMcpServers()): string[] {
@@ -52,7 +53,8 @@ export const codex: EngineAdapter = {
     // TOML literal strings ('...') keep Windows backslashes as-is.
     if (extraDirs.length)
       parts.push('-c', q(`sandbox_workspace_write.writable_roots=[${extraDirs.map((d) => `'${d}'`).join(',')}]`));
-    parts.push(...codexMcpArgs(agent.mcpServers));
+    // Overriding a server this account's own config does not declare would make Codex refuse to start.
+    parts.push(...codexMcpArgs(agent.mcpServers, codexMcpServers(readConfig(homeOf(agent)))));
     if (agent.extraArgs.trim()) parts.push(agent.extraArgs.trim());
     if (resumeId) parts.push('resume', q(resumeId));
     parts.push('-');
@@ -68,7 +70,7 @@ export const codex: EngineAdapter = {
     return event.type === 'item.completed' ? describeEnd(event.item) : [];
   },
 
-  parse(stdout, stderr, exitCode) {
+  parse(stdout, stderr, exitCode, agent) {
     let text = '';
     let error = '';
     let sessionId: string | null = null;
@@ -87,7 +89,7 @@ export const codex: EngineAdapter = {
       text: text || error || stderr.trim() || (isError ? `codex exited with code ${exitCode}` : ''),
       sessionId,
       usage,
-      contextTokens: sessionId ? rolloutContext(sessionId) : undefined,
+      contextTokens: sessionId ? rolloutContext(sessionId, join(homeOf(agent), 'sessions')) : undefined,
       isError,
     };
   },
@@ -116,7 +118,7 @@ function errorText(event: Record<string, unknown>): string {
  * the last call's input (cached part included) is the context the thread now carries.
  * shortcut: scans the whole sessions tree each turn; index rollouts by thread id if that ever gets slow.
  */
-export function rolloutContext(threadId: string, sessionsDir = CODEX_SESSIONS): number | undefined {
+export function rolloutContext(threadId: string, sessionsDir: string): number | undefined {
   if (!existsSync(sessionsDir)) return undefined;
   const file = readdirSync(sessionsDir, { recursive: true, encoding: 'utf8' }).find((f) =>
     f.endsWith(`${threadId}.jsonl`),

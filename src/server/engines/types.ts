@@ -35,7 +35,7 @@ export interface EngineAdapter {
   formatInput?: (prompt: string) => string;
   /** Set when the running turn can be handed more messages; the prompt then goes through it too. */
   live?: LiveProtocol;
-  parse(stdout: string, stderr: string, exitCode: number | null): TurnResult;
+  parse(stdout: string, stderr: string, exitCode: number | null, agent?: Agent): TurnResult;
   /** Remove what `command` left on disk for the turn. Runs however the turn ended. */
   afterTurn?: (agent: Agent) => void;
   /** Usage reported for a resumed session is the running total of the whole session, not this turn. */

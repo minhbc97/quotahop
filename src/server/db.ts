@@ -27,6 +27,8 @@ import {
   type TokenTotal,
   type Workflow,
   type Workspace,
+  type WorkspaceSettings,
+  type EngineProfile,
   type MessageStatus,
   type Decision,
   FAILURE_WINDOW_MS,
@@ -116,6 +118,11 @@ CREATE TABLE IF NOT EXISTS reports (
   stats TEXT NOT NULL DEFAULT '{}', writerId TEXT, requestId TEXT
 );
 CREATE INDEX IF NOT EXISTS reports_ws ON reports (workspaceId, createdAt);
+CREATE TABLE IF NOT EXISTS engine_profiles (
+  id TEXT PRIMARY KEY, engine TEXT NOT NULL, label TEXT NOT NULL, command TEXT NOT NULL,
+  extraArgs TEXT NOT NULL DEFAULT '', isEnabled INTEGER NOT NULL DEFAULT 1,
+  hiddenModels TEXT NOT NULL DEFAULT '[]', customModels TEXT NOT NULL DEFAULT '[]'
+);
 `;
 
 /** Columns added after the first release; ALTER only when missing. */
@@ -132,6 +139,9 @@ const MIGRATIONS: [table: string, column: string, ddl: string][] = [
   ['agents', 'fallbackExtraArgs', "ALTER TABLE agents ADD COLUMN fallbackExtraArgs TEXT NOT NULL DEFAULT ''"],
   ['agents', 'mcpServers', "ALTER TABLE agents ADD COLUMN mcpServers TEXT NOT NULL DEFAULT '[]'"],
   ['agents', 'allowedCommands', "ALTER TABLE agents ADD COLUMN allowedCommands TEXT NOT NULL DEFAULT '[]'"],
+  ['agents', 'engineProfile', "ALTER TABLE agents ADD COLUMN engineProfile TEXT NOT NULL DEFAULT ''"],
+  ['agents', 'fallbackProfile', "ALTER TABLE agents ADD COLUMN fallbackProfile TEXT NOT NULL DEFAULT ''"],
+  ['agents', 'activeProfile', "ALTER TABLE agents ADD COLUMN activeProfile TEXT NOT NULL DEFAULT ''"],
   ['tasks', 'baseCommit', "ALTER TABLE tasks ADD COLUMN baseCommit TEXT NOT NULL DEFAULT ''"],
   ['messages', 'attachments', "ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'"],
   // Agents saved before handoff notes existed never reset; move them to the context limit once.
@@ -182,10 +192,17 @@ export const now = () => new Date().toISOString();
 
 type Row = Record<string, unknown>;
 
-const toWorkspace = (r: Row): Workspace => ({
-  ...(r as unknown as Workspace),
-  settings: { ...DEFAULT_SETTINGS, ...JSON.parse(String(r.settings || '{}')) },
-});
+const toWorkspace = (r: Row): Workspace => {
+  const saved = JSON.parse(String(r.settings || '{}')) as Partial<WorkspaceSettings>;
+  return {
+    ...(r as unknown as Workspace),
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      engineDefaults: { ...DEFAULT_SETTINGS.engineDefaults, ...saved.engineDefaults },
+    },
+  };
+};
 
 const toAgent = (r: Row): Agent => {
   const agent = { ...r };
@@ -279,6 +296,43 @@ export function listWorkspaces(): Workspace[] {
   return (openDb().prepare('SELECT * FROM workspaces ORDER BY name COLLATE NOCASE').all() as Row[]).map(toWorkspace);
 }
 
+// ---- engine profiles ----
+
+/** Saved profiles only; an engine's built-in one has a row once the user changed it. */
+export function listSavedProfiles(): EngineProfile[] {
+  return (openDb().prepare('SELECT * FROM engine_profiles ORDER BY rowid').all() as Row[]).map((r) => ({
+    ...(r as unknown as EngineProfile),
+    isEnabled: !!r.isEnabled,
+    hiddenModels: JSON.parse(String(r.hiddenModels)),
+    customModels: JSON.parse(String(r.customModels)),
+  }));
+}
+
+export function saveProfile(p: EngineProfile): void {
+  openDb()
+    .prepare(
+      `INSERT INTO engine_profiles (id, engine, label, command, extraArgs, isEnabled, hiddenModels, customModels)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET label = excluded.label, command = excluded.command,
+         extraArgs = excluded.extraArgs, isEnabled = excluded.isEnabled, hiddenModels = excluded.hiddenModels,
+         customModels = excluded.customModels`,
+    )
+    .run(
+      p.id,
+      p.engine,
+      p.label,
+      p.command,
+      p.extraArgs,
+      p.isEnabled ? 1 : 0,
+      JSON.stringify(p.hiddenModels),
+      JSON.stringify(p.customModels),
+    );
+}
+
+export function deleteProfile(id: string): void {
+  openDb().prepare('DELETE FROM engine_profiles WHERE id = ?').run(id);
+}
+
 // ---- agents ----
 
 export function createAgent(a: Partial<Agent> & { workspaceId: string; name: string }): Agent {
@@ -288,6 +342,7 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
     goal: '',
     briefFiles: [],
     engine: ENGINE.claude,
+    engineProfile: '',
     model: '',
     command: '',
     extraArgs: '',
@@ -303,9 +358,11 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
     mcpServers: [],
     allowedCommands: [],
     fallbackEngine: null,
+    fallbackProfile: '',
     fallbackModel: '',
     fallbackExtraArgs: '',
     activeEngine: null,
+    activeProfile: '',
     sessionId: null,
     turnsInSession: 0,
     paused: false,
@@ -317,9 +374,9 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
     .prepare(
       `INSERT INTO agents (id, workspaceId, name, role, goal, briefFiles, engine, model, command, extraArgs,
         isolation, cwd, isOrchestrator, tint, avatarSeed, resetPolicy, resetValue, handoff, isLean, mcpServers, allowedCommands, fallbackEngine, fallbackModel, fallbackExtraArgs,
-        activeEngine,
+        activeEngine, engineProfile, fallbackProfile, activeProfile,
         sessionId, turnsInSession, paused, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       agent.id,
@@ -347,6 +404,9 @@ export function createAgent(a: Partial<Agent> & { workspaceId: string; name: str
       agent.fallbackModel,
       agent.fallbackExtraArgs,
       agent.activeEngine,
+      agent.engineProfile,
+      agent.fallbackProfile,
+      agent.activeProfile,
       agent.sessionId,
       agent.turnsInSession,
       agent.paused ? 1 : 0,
@@ -391,6 +451,9 @@ const AGENT_COLUMNS = new Set([
   'fallbackModel',
   'fallbackExtraArgs',
   'activeEngine',
+  'engineProfile',
+  'fallbackProfile',
+  'activeProfile',
   'sessionId',
   'turnsInSession',
   'paused',

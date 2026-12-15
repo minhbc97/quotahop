@@ -1,4 +1,5 @@
 import './routes/meta.ts';
+import './routes/engine-profiles.ts';
 import './routes/mcp.ts';
 import './routes/folders.ts';
 import './routes/workspaces.ts';

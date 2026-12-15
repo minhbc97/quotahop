@@ -6,6 +6,7 @@ import {
   parseClaudeUsageLine,
   parseCodexRolloutLine,
   parseCursorAbout,
+  parseCursorLimits,
 } from '../src/server/usage.ts';
 import {
   QUOTA_RECHECK_MS,
@@ -163,6 +164,7 @@ noteUsage(
     engines: [
       {
         engine: 'antigravity',
+        profile: 'antigravity',
         label: 'Antigravity',
         plan: null,
         status: 'ok',
@@ -179,7 +181,16 @@ blockEngine('antigravity', 'Antigravity is not signed in', t0 + 3600_000);
 noteUsage(
   {
     takenAt: '',
-    engines: [{ engine: 'antigravity', label: 'Antigravity', plan: null, status: 'noSource', windows: [] }],
+    engines: [
+      {
+        engine: 'antigravity',
+        profile: 'antigravity',
+        label: 'Antigravity',
+        plan: null,
+        status: 'noSource',
+        windows: [],
+      },
+    ],
   },
   t0,
 );
@@ -191,6 +202,7 @@ noteUsage(
     engines: [
       {
         engine: 'codex',
+        profile: 'codex',
         label: 'Codex',
         plan: null,
         status: 'ok',
@@ -216,5 +228,10 @@ assert.deepEqual(parseCursorAbout(JSON.stringify({ userEmail: 'a@b.c', subscript
 });
 assert.equal(parseCursorAbout(JSON.stringify({ userEmail: null, subscriptionTier: null })).status, 'notSignedIn');
 assert.throws(() => parseCursorAbout('not json'));
+assert.deepEqual(parseCursorLimits({ billingCycleEnd: '1789876386000', planUsage: { totalPercentUsed: 72.4 } }), {
+  status: 'ok',
+  windows: [{ window: 'month', usedPercent: 72.4, resetsAt: '2026-09-20T03:53:06.000Z' }],
+});
+assert.deepEqual(parseCursorLimits({ planUsage: {} }), {}, 'a plan without percentages keeps the sign-in reading');
 
 console.log('usage test: PASS');

@@ -15,7 +15,7 @@ import {
   FALLBACK_ENGINES,
   DECISION,
   type Attachment,
-  type Engine,
+  profileKey,
 } from '../shared/contracts.ts';
 import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -55,7 +55,9 @@ import {
   dropSession,
   endOrphanedCLIs,
   outboxDir,
+  ownEngine,
   runTurn,
+  type EngineRef,
   saveInterruptedWork,
   steerTurn,
 } from './runner.ts';
@@ -66,6 +68,7 @@ import { taskBranch } from './task-branch.ts';
 import { FULL_PERCENT, blockEngine, quotaHold, quotaRetryAt } from './availability.ts';
 import { engineCatalog } from './engines/catalog.ts';
 import { usageReport } from './usage.ts';
+import { findProfile } from './engines/profiles.ts';
 
 /** Outbox "task" value that asks the hub to create a new task for the recipient. */
 const NEW_TASK_REF = 'new';
@@ -519,8 +522,8 @@ function dispatchAll(): void {
       if (ws.settings.quotaPausePercent < FULL_PERCENT) refreshUsage();
 
       const engine = pickEngine(agent);
-      const hold = holdReason(agent, ws) ?? (typeof engine === 'string' ? null : engine.hold);
-      if (hold || typeof engine !== 'string') {
+      const hold = holdReason(agent, ws) ?? ('hold' in engine ? engine.hold : null);
+      if (hold || 'hold' in engine) {
         for (const m of pending)
           if (m.status !== MESSAGE_STATUS.held || m.holdReason !== hold)
             setMessageStatus(m.id, MESSAGE_STATUS.held, { holdReason: hold });
@@ -600,11 +603,13 @@ function refreshUsage() {
  * The agent's own engine, else its fallback while its own is out of quota, else why its mail waits.
  * A block expires at the engine's reset time, so held mail resumes by itself.
  */
-export function pickEngine(agent: Agent): Engine | { hold: string } {
+export function pickEngine(agent: Agent): EngineRef | { hold: string } {
   const pausePercent = getWorkspace(agent.workspaceId)!.settings.quotaPausePercent;
-  const block = quotaHold(agent.engine, pausePercent);
-  if (!block) return agent.engine;
-  if (agent.fallbackEngine && !quotaHold(agent.fallbackEngine, pausePercent)) return agent.fallbackEngine;
+  const block = quotaHold(profileKey(agent.engine, agent.engineProfile), pausePercent);
+  if (!block) return ownEngine(agent);
+  const { fallbackEngine, fallbackProfile } = agent;
+  if (fallbackEngine && !quotaHold(profileKey(fallbackEngine, fallbackProfile), pausePercent))
+    return { engine: fallbackEngine, profile: fallbackProfile };
   return { hold: `${block.reason}; retrying at ${new Date(block.until).toLocaleString()}` };
 }
 
@@ -612,7 +617,7 @@ export function pickEngine(agent: Agent): Engine | { hold: string } {
  * Everything waiting for an agent goes into one turn: each turn re-reads the whole session, so three messages in
  * one turn cost far less than three turns.
  */
-function start(agent: Agent, batch: Message[], team: Agent[], engine: Engine) {
+function start(agent: Agent, batch: Message[], team: Agent[], engine: EngineRef) {
   const msg = batch[0]!;
   running.set(agent.id, batch);
   for (const m of batch) {
@@ -641,9 +646,11 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: Engine) {
         emit({ type: 'message', workspaceId: agent.workspaceId, id });
       }
       // Out of quota is not the work failing: the mail waits for the reset (or the fallback) instead.
-      const retryAt = result.isError && FALLBACK_ENGINES.includes(engine) ? quotaRetryAt(result.text) : undefined;
+      const retryAt =
+        result.isError && FALLBACK_ENGINES.includes(engine.engine) ? quotaRetryAt(result.text) : undefined;
       if (retryAt !== undefined) {
-        blockEngine(engine, `${engine} quota reached`, retryAt);
+        const name = engine.profile ? findProfile(engine.engine, engine.profile)?.label : engine.engine;
+        blockEngine(profileKey(engine.engine, engine.profile), `${name} quota reached`, retryAt);
         for (const m of read) {
           setMessageStatus(m.id, MESSAGE_STATUS.queued, { runId: run.id });
           emit({ type: 'message', workspaceId: agent.workspaceId, id: m.id });

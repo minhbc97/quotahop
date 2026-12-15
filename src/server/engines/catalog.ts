@@ -1,14 +1,12 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ENGINE,
   ENGINES,
   type Engine,
-  type EngineDefaults,
   type EngineArgPreset,
   type EngineInfo,
-  type EngineStatus,
   type EngineModel,
 } from '../../shared/contracts.ts';
 import { DATA_DIR } from '../db.ts';
@@ -17,9 +15,6 @@ import { OPENROUTER_API_KEY_ENV } from './openrouter.ts';
 /** Edit this file to add or replace models per engine without a code change: {"claude":[{"id":"...","label":"..."}]} */
 const MODELS_OVERRIDE_FILE = join(DATA_DIR, 'models.json');
 const WHICH_TIMEOUT_MS = 3000;
-const VERSION_TIMEOUT_MS = 3000;
-const STATUS_CACHE_MS = 60_000;
-let statusCache: { at: number; statuses: Promise<EngineStatus[]> } | null = null;
 
 /**
  * Built-in lists are a floor so the picker is never empty; the model field stays free text, so an outdated
@@ -30,7 +25,7 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     label: 'Claude Code',
     defaultCommand: 'claude',
     installUrl: 'https://docs.claude.com/en/docs/claude-code/setup',
-    loginCommand: 'claude',
+    loginCommand: 'claude auth login',
     // Headless turns cannot answer permission prompts.
     defaultExtraArgs: '--permission-mode acceptEdits',
     argPresets: [
@@ -73,8 +68,7 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     label: 'Antigravity',
     defaultCommand: 'agy',
     installUrl: 'https://antigravity.google/docs/cli/install',
-    // The first run asks for a Google sign-in; there is no separate login command.
-    loginCommand: 'agy',
+    loginCommand: 'agy login',
     defaultExtraArgs: '--mode accept-edits',
     argPresets: [
       { id: 'agyAcceptEdits', args: '--mode accept-edits', group: 'permission' },
@@ -88,7 +82,8 @@ const BUILT_IN: Record<Engine, Omit<EngineInfo, 'id' | 'supported' | 'installed'
     ],
   },
   [ENGINE.cursor]: {
-    label: 'Cursor',
+    // The product was renamed; the CLI, its command and this hub's engine id still say cursor.
+    label: 'Grok Build',
     defaultCommand: 'agent',
     installUrl: 'https://cursor.com/docs/cli',
     loginCommand: 'agent login',
@@ -140,36 +135,8 @@ export function engineCatalog(supported: readonly Engine[]): EngineInfo[] {
   });
 }
 
-/** Read CLI availability and versions without inspecting any sign-in or credential files. */
-export function engineStatuses(supported: readonly Engine[], refresh = false): Promise<EngineStatus[]> {
-  if (!refresh && statusCache && Date.now() - statusCache.at < STATUS_CACHE_MS) return statusCache.statuses;
-  const statuses = Promise.all(
-    engineCatalog(supported).map(
-      (engine) =>
-        new Promise<EngineStatus>((resolve) => {
-          if (!engine.defaultCommand || engine.installed !== true) {
-            resolve({ engine: engine.id, installed: engine.installed, version: null });
-            return;
-          }
-          execFile(
-            engine.defaultCommand,
-            ['--version'],
-            { timeout: VERSION_TIMEOUT_MS, windowsHide: true, shell: process.platform === 'win32' },
-            (error, stdout) => {
-              resolve({
-                engine: engine.id,
-                installed: engine.installed,
-                version: error ? null : (stdout.trim().split(/\r?\n/)[0]?.slice(0, 100) ?? null),
-              });
-            },
-          );
-        }),
-    ),
-  );
-  statusCache = { at: Date.now(), statuses };
-  statuses.catch(() => (statusCache = null));
-  return statuses;
-}
+/** The user's own list in models.json wins over what a CLI reports. */
+export const hasModelOverride = (engine: Engine) => readOverrides()[engine] !== undefined;
 
 /** A broken override file must not empty the pickers: invalid content falls back to the built-in lists. */
 function readOverrides(): Partial<Record<Engine, EngineModel[]>> {
@@ -202,7 +169,7 @@ export function parseOverrides(raw: unknown): Partial<Record<Engine, EngineModel
 }
 
 /** null = could not tell; the UI never blocks on that, it only shows a hint for a proven miss. */
-function isOnPath(binary: string): boolean | null {
+export function isOnPath(binary: string): boolean | null {
   try {
     execFileSync(process.platform === 'win32' ? 'where' : 'which', [binary], {
       stdio: 'ignore',
@@ -216,29 +183,5 @@ function isOnPath(binary: string): boolean | null {
   }
 }
 
-/** Command and flags an agent borrows when it runs on another engine than its own (its fallback). */
-export function engineDefaults(engine: Engine): Pick<EngineInfo, 'defaultCommand' | 'defaultExtraArgs'> {
-  const { defaultCommand, defaultExtraArgs } = BUILT_IN[engine];
-  return { defaultCommand, defaultExtraArgs };
-}
-
-export function agentCreationDefaults(
-  input: Record<string, unknown>,
-  defaults: EngineDefaults,
-  supported: readonly Engine[],
-): Record<string, unknown> {
-  if (input.engine === undefined || input.engine === defaults.engine) return { ...defaults, ...input };
-  const engine = supported.find((id) => id === input.engine);
-  if (!engine) return input;
-  const engineDefaults = BUILT_IN[engine];
-  return {
-    engine,
-    model: '',
-    command: engineDefaults.defaultCommand,
-    extraArgs: engineDefaults.defaultExtraArgs,
-    fallbackEngine: null,
-    fallbackModel: '',
-    fallbackExtraArgs: '',
-    ...input,
-  };
-}
+/** Command, flags and name of an engine as shipped, before the user changes anything. */
+export const engineBuiltIn = (engine: Engine) => BUILT_IN[engine];

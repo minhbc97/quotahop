@@ -2,17 +2,17 @@
 
 ## Direction
 
-Make QuotaHop feel like a calm operations desk for a person coordinating a small AI team. Keep the existing Geist type and compact density; use neutral gray surfaces, quiet borders, and a single blue action color. Honey remains only in the logo and Home office art. Status colors retain their existing meanings. The memorable element is the guided path from choosing engines to sending the lead agent its first request; the rest of the interface stays spare.
+Make QuotaHop feel like a calm operations desk for a person coordinating a small AI team. Keep the existing Geist type and compact density; use neutral gray surfaces, quiet borders, and a single honey action color, matching the logo. Status colors retain their existing meanings. The memorable element is the guided path from choosing engines to sending the lead agent its first request; the rest of the interface stays spare.
 
 | Token role | Direction |
 | --- | --- |
-| Canvas / sidebar | cool neutral `#f5f6f8` / `#eef0f3` |
+| Canvas / sidebar | warm neutral, see `index.css` |
 | Card / popover | `#ffffff` / `#ffffff` |
 | Main text | `#17191d` |
 | Muted text | `#555d69` |
-| Action | accessible blue `#185abc` |
+| Action | honey fill with dark text; `primary-ink` for honey text and lines |
 
-Dark mode uses the same neutral hierarchy with deep charcoal surfaces and a lighter blue action. Keep all content left-aligned, with compact vertical rhythm and distinct page, card, and dialog levels. At narrow desktop widths, preserve the sidebar and let page content reflow without horizontal scrolling.
+Dark mode uses the same neutral hierarchy with deep charcoal surfaces and the same honey action. Keep all content left-aligned, with compact vertical rhythm and distinct page, card, and dialog levels. At narrow desktop widths, preserve the sidebar and let page content reflow without horizontal scrolling.
 
 ## What to take from T3
 

@@ -114,14 +114,16 @@ agy --input-format stream-json --output-format stream-json [--model <m>] [--conv
 ```
 
 - Prompt đi qua stdin dạng stream-json, nên không bị giới hạn độ dài dòng lệnh như `-p=`.
-- Tham số mặc định: `--mode accept-edits`. Lần chạy đầu `agy` mở đăng nhập Google; không có lệnh login riêng.
+- Tham số mặc định: `--mode accept-edits`. Đăng nhập bằng `agy login` (mở trang Google).
 - Hạn mức: hub chạy `agy -p=/usage --output-format json` (lệnh slash, không tốn lượt model). Mỗi nhóm model
   (Gemini; Claude và GPT) có giới hạn 5 giờ và tuần; mỗi khung hiện nhóm dùng nhiều hơn. Lệnh lỗi thì hub đọc
   5 log mới nhất ở `~/.gemini/antigravity-cli/log/`, chỉ biết đã đăng nhập và giờ reset khi đã hết quota
   (`RESOURCE_EXHAUSTED ... Resets in ...`).
 - Chưa đọc được context của lượt, nên session chỉ xoay theo số lượt hoặc khi nghỉ lâu.
 
-## Cursor
+## Grok Build (trước là Cursor)
+
+Tên hiển thị đã đổi theo sản phẩm; lệnh `agent` và id engine trong hub vẫn là `cursor`.
 
 ```
 agent --print --output-format json [--model <m>] [--resume <chat>] [--add-dir <dir>] --trust --force
@@ -131,7 +133,9 @@ agent --print --output-format json [--model <m>] [--resume <chat>] [--add-dir <d
 - JSON kết quả chứa `result`, `session_id`, `is_error` và `usage`; nếu bản CLI không trả usage thì hub ghi 0.
 - `--trust --force` là tham số mặc định để chạy không tương tác và cho phép agent áp dụng thay đổi. Có thể sửa trong
   **Tham số thêm** của agent. Cursor tự quản lý đăng nhập và model khả dụng.
-- Resume dùng `--resume <session_id>`. Cursor không cung cấp dữ liệu quota cho hub nên không có % sử dụng riêng.
+- Resume dùng `--resume <session_id>`. CLI không báo % hạn mức. Muốn có %, tạo API key trong tài
+  khoản và đặt biến môi trường `CURSOR_API_KEY` (hoặc `GROK_BUILD_API_KEY`) khi chạy hub: hub đổi key lấy token rồi gọi
+  `GetCurrentPeriodUsage`, không lưu key. CLI cũng đọc biến này và sẽ chạy bằng key đó.
 
 Kết quả dò CLI ở [cli-probe.md](cli-probe.md).
 
@@ -142,6 +146,20 @@ Không chạy CLI: hub gọi thẳng Chat Completions API của OpenRouter với
 
 Agent OpenRouter chỉ trả lời text: không đọc hay sửa file trong workspace, không ghi outbox nên không nhắn được agent
 khác. Mỗi lượt nhận đúng một tin. Kết quả bước workflow vẫn được lưu và chuyển bước như engine khác.
+
+## Nhiều tài khoản cho một engine
+
+Trang **Engine AI** quản lý các "hồ sơ" engine (bảng `engine_profiles`, kiểu `EngineProfile`). Mỗi CLI có một hồ sơ có
+sẵn (id trùng tên engine), người dùng thêm được hồ sơ khác: tên, lệnh, tham số, model ẩn và model tự thêm.
+
+- Hồ sơ Claude và Codex thêm vào có phiên đăng nhập riêng trong `<data>/engine-homes/<id>`, truyền qua
+  `CLAUDE_CONFIG_DIR` / `CODEX_HOME`. Thư mục mới không có `config.toml` hay MCP server của người dùng. Antigravity và
+  Grok Build không có biến tương đương nên chỉ giữ một tài khoản và không thêm được lần nữa.
+- Agent lưu `engineProfile` / `fallbackProfile`; chuỗi rỗng là hồ sơ có sẵn. Engine dự phòng được là tài khoản khác của
+  cùng engine. Hạn mức tính theo từng hồ sơ.
+- Đăng nhập, đăng xuất (`engines/sign-in.ts`) chạy lệnh của chính CLI ở nền: CLI mở trang web và tự giữ tài khoản. Hub
+  chỉ đọc đường link CLI in ra, không đọc hay ghi log credential. Đăng xuất hồ sơ dùng chung là đăng xuất CLI trên cả
+  máy.
 
 ## Engine dự phòng
 

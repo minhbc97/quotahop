@@ -372,12 +372,19 @@ export function Empty({ icon, title, body }: { icon: React.ReactNode; title: str
 export function ConfirmButton({
   title,
   description,
+  action,
+  variant = 'destructive',
+  disabled,
   onConfirm,
   className,
   children,
 }: {
   title: string;
   description: string;
+  /** Label of the confirming button; "Delete" when left out. */
+  action?: string;
+  variant?: 'destructive' | 'outline';
+  disabled?: boolean;
   onConfirm: () => void;
   className?: string;
   children: React.ReactNode;
@@ -385,7 +392,7 @@ export function ConfirmButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button size="sm" variant="destructive" className={className}>
+        <Button size="sm" variant={variant} disabled={disabled} className={className}>
           {children}
         </Button>
       </AlertDialogTrigger>
@@ -397,7 +404,7 @@ export function ConfirmButton({
         <AlertDialogFooter>
           <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            {t('common.delete')}
+            {action ?? t('common.delete')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

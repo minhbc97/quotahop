@@ -1,4 +1,4 @@
-import { USAGE_STATUS, type Engine, type EngineUsage, type UsageReport } from '../shared/contracts.ts';
+import { USAGE_STATUS, type EngineUsage, type UsageReport } from '../shared/contracts.ts';
 
 /** With no reset time known, try the engine again after this long; a still-exhausted engine just blocks again. */
 export const QUOTA_RECHECK_MS = 15 * 60_000;
@@ -9,28 +9,28 @@ interface Block {
   until: number;
 }
 
-/** In memory on purpose: after a restart the next turn rediscovers a limit within one failed call. */
-const blocks = new Map<Engine, Block>();
-/** Latest plan reading of each engine, for pause limits below 100%. */
-const readings = new Map<Engine, EngineUsage>();
+/** Keyed by profile id, since each account has its own plan. In memory on purpose: after a restart the next turn rediscovers a limit within one failed call. */
+const blocks = new Map<string, Block>();
+/** Latest plan reading of each profile, for pause limits below 100%. */
+const readings = new Map<string, EngineUsage>();
 
-export function blockEngine(engine: Engine, reason: string, until: number) {
-  blocks.set(engine, { reason, until });
+export function blockEngine(profile: string, reason: string, until: number) {
+  blocks.set(profile, { reason, until });
 }
 
 /** The engine's current block, or null once it has expired. */
-export function engineBlock(engine: Engine, now = Date.now()): Block | null {
-  const block = blocks.get(engine);
+export function engineBlock(profile: string, now = Date.now()): Block | null {
+  const block = blocks.get(profile);
   if (!block) return null;
   if (block.until > now) return block;
-  blocks.delete(engine);
+  blocks.delete(profile);
   return null;
 }
 
 /** Why new work waits: the engine is blocked, or its plan usage reached the workspace's own pause limit. */
-export function quotaHold(engine: Engine, pausePercent: number, now = Date.now()): Block | null {
-  const block = engineBlock(engine, now);
-  const reading = readings.get(engine);
+export function quotaHold(profile: string, pausePercent: number, now = Date.now()): Block | null {
+  const block = engineBlock(profile, now);
+  const reading = readings.get(profile);
   if (block || !reading || pausePercent >= FULL_PERCENT) return block;
   // Every window over the limit has to reset before the engine is under it again.
   const over = reading.windows
@@ -47,18 +47,18 @@ export function quotaHold(engine: Engine, pausePercent: number, now = Date.now()
 export function noteUsage(report: UsageReport, now = Date.now()) {
   for (const usage of report.engines) {
     if (usage.status === USAGE_STATUS.notSignedIn) {
-      blockEngine(usage.engine, `${usage.label} is not signed in`, now + QUOTA_RECHECK_MS);
+      blockEngine(usage.profile, `${usage.label} is not signed in`, now + QUOTA_RECHECK_MS);
       continue;
     }
     if (usage.status === USAGE_STATUS.noSource) {
-      blocks.delete(usage.engine);
+      blocks.delete(usage.profile);
       continue;
     }
     if (usage.status !== USAGE_STATUS.ok) continue;
-    readings.set(usage.engine, usage);
+    readings.set(usage.profile, usage);
     const full = usage.windows.find((w) => w.usedPercent >= FULL_PERCENT && w.resetsAt);
-    if (full) blockEngine(usage.engine, `${usage.label} quota reached`, Date.parse(full.resetsAt!));
-    else blocks.delete(usage.engine);
+    if (full) blockEngine(usage.profile, `${usage.label} quota reached`, Date.parse(full.resetsAt!));
+    else blocks.delete(usage.profile);
   }
 }
 

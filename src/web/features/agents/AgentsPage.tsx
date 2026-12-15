@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Bot,
   Check,
-  ChevronsUpDown,
   History,
   Pause,
   Play,
@@ -15,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PAGE, useHub, agentState } from '@/lib/hub';
+import { engineAs, pickableProfiles, storedProfile } from '@/lib/engines';
 import { qk } from '@/lib/query';
 import {
   AGENT_STATUS,
@@ -25,18 +25,19 @@ import {
   hasArgs,
   ISOLATION,
   ISOLATIONS,
+  profileKey,
   RESET_POLICIES,
   RESET_POLICY,
   RUN_STATUS,
   toggleArgPreset,
   workTokens,
   type Agent,
+  type Engine,
   type EngineDefaults,
   type EngineInfo,
+  type Meta,
   type TokenTotal,
 } from '@/lib/api';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +58,8 @@ import { AgentTips } from '@/features/guide/AgentTips';
 import { Markdown } from '@/components/Markdown';
 import { AgentTerminal } from '@/components/AgentTerminal';
 import { EngineSetup } from '@/components/EngineSetup';
+import { ModelPicker } from '@/components/ModelPicker';
+import { ProviderIcon } from '@/components/ProviderIcon';
 import {
   Avatar,
   Caption,
@@ -120,7 +123,7 @@ export function AgentsPage({ openCreate = false }: { openCreate?: boolean }) {
                       </a>{' '}
                       {a.isOrchestrator && <Badge variant="secondary">{t('agents.orchestrator')}</Badge>}
                     </div>
-                    <div className="text-xs text-muted-foreground">{engineLine(a)}</div>
+                    <div className="text-xs text-muted-foreground">{engineLine(a, h.meta)}</div>
                   </div>
                   <span className={`ml-auto size-2 rounded-full ${statusDot[agentState(a, h.messages)]}`} />
                 </div>
@@ -177,6 +180,7 @@ type AgentForm = Pick<
   | 'role'
   | 'goal'
   | 'engine'
+  | 'engineProfile'
   | 'model'
   | 'command'
   | 'extraArgs'
@@ -189,6 +193,7 @@ type AgentForm = Pick<
   | 'mcpServers'
   | 'allowedCommands'
   | 'fallbackEngine'
+  | 'fallbackProfile'
   | 'fallbackModel'
   | 'fallbackExtraArgs'
 >;
@@ -249,9 +254,10 @@ const DEFAULT_RESET_TURNS = 20;
 const NO_FALLBACK = 'none';
 
 /** While its own engine is out of quota the agent runs on its fallback; say so wherever its engine shows. */
-function engineLine(a: Agent): string {
-  const own = `${a.engine} · ${a.model || t('common.default')}`;
-  return a.activeEngine ? t('agents.onFallback', { own, fallback: a.activeEngine }) : own;
+function engineLine(a: Agent, meta: Meta | null): string {
+  const nameOf = (engine: Engine, profile: string) => engineAs(meta, engine, profile)?.label ?? engine;
+  const own = `${nameOf(a.engine, a.engineProfile)} · ${a.model || t('common.default')}`;
+  return a.activeEngine ? t('agents.onFallback', { own, fallback: nameOf(a.activeEngine, a.activeProfile) }) : own;
 }
 const randomAvatarSeed = () => AVATAR_SEEDS[Math.floor(Math.random() * AVATAR_SEEDS.length)];
 
@@ -315,6 +321,7 @@ function formValues(agent: Agent | null, engines: EngineInfo[], defaults?: Engin
     role: agent?.role ?? '',
     goal: agent?.goal ?? '',
     engine,
+    engineProfile: agent ? agent.engineProfile : (defaults?.engineProfile ?? ''),
     model: agent ? agent.model : (defaults?.model ?? ''),
     command: agent
       ? agent.command
@@ -337,6 +344,7 @@ function formValues(agent: Agent | null, engines: EngineInfo[], defaults?: Engin
     mcpServers: agent?.mcpServers ?? [],
     allowedCommands: agent?.allowedCommands ?? [],
     fallbackEngine,
+    fallbackProfile: agent ? agent.fallbackProfile : (defaults?.fallbackProfile ?? ''),
     fallbackModel: agent ? agent.fallbackModel : (defaults?.fallbackModel ?? ''),
     fallbackExtraArgs: agent
       ? agent.fallbackExtraArgs || fallbackDefaults
@@ -369,11 +377,19 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
   }, [open, agent, workspaceGitQuery.data]);
   const hasGit = workspaceGitQuery.data?.hasGit ?? null;
   const suggestedIsolation = hasGit === false ? ISOLATION.shared : ISOLATION.worktree;
-  const engineInfo = h.meta?.engines.find((e) => e.id === v.engine);
+  const engineInfo = engineAs(h.meta, v.engine, v.engineProfile);
+  const fallbackInfo = engineAs(h.meta, v.fallbackEngine, v.fallbackProfile);
+  const ownId = profileKey(v.engine, v.engineProfile);
+  const statuses = useQuery({ queryKey: qk.engineStatuses, queryFn: () => api.engineStatuses(), enabled: open });
+  const isSignedOut = statuses.data?.find((s) => s.profile === ownId)?.isSignedIn === false;
+  const fallbackId = v.fallbackEngine && profileKey(v.fallbackEngine, v.fallbackProfile);
+  // OpenRouter and custom commands have no account on this machine, so they have no profiles.
+  const plainEngines = (h.meta?.engines ?? []).filter((e) => !FALLBACK_ENGINES.includes(e.id));
   // OpenRouter and custom commands keep no session, so there is nothing to rotate.
   const hasSessions = v.engine !== ENGINE.openrouter && v.engine !== ENGINE.custom;
-  const fallbackChoices = (h.meta?.engines ?? []).filter(
-    (e) => e.id !== v.engine && e.supported && e.installed !== false && FALLBACK_ENGINES.includes(e.id),
+  const isInstalled = (engine: Engine) => h.meta?.engines.find((e) => e.id === engine)?.installed !== false;
+  const fallbackChoices = pickableProfiles(h.meta, fallbackId).filter(
+    (p) => p.id !== ownId && (p.id === fallbackId || isInstalled(p.engine)),
   );
   // A saved server that is no longer installed stays visible so it can be unpicked.
   const mcpInstalled = v.engine === ENGINE.codex ? h.meta?.codexMcpServers : h.meta?.claudeMcpServers;
@@ -406,14 +422,22 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('agents.engine')}>
           <Select
-            value={v.engine}
+            value={ownId}
             onValueChange={(x) => {
-              const info = h.meta?.engines.find((e) => e.id === x);
-              if (!info) return;
-              set('engine', info.id);
-              set('command', info.defaultCommand);
-              set('extraArgs', info.defaultExtraArgs);
-              if (info.id === ENGINE.openrouter) set('isolation', ISOLATION.shared);
+              const profile = h.meta?.engineProfiles.find((p) => p.id === x);
+              const plain = plainEngines.find((e) => e.id === x);
+              const engine = profile?.engine ?? plain?.id;
+              if (!engine) return;
+              set('engine', engine);
+              set('engineProfile', profile ? storedProfile(profile) : '');
+              set('command', profile?.command ?? plain?.defaultCommand ?? '');
+              set('extraArgs', profile?.extraArgs ?? plain?.defaultExtraArgs ?? '');
+              // The same account cannot stand in for itself.
+              if (x === fallbackId) {
+                set('fallbackEngine', null);
+                set('fallbackProfile', '');
+              }
+              if (engine === ENGINE.openrouter) set('isolation', ISOLATION.shared);
               else if (v.engine === ENGINE.openrouter) set('isolation', suggestedIsolation);
               // A model id from another engine would make the new CLI fail at start.
               set('model', '');
@@ -423,8 +447,15 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(h.meta?.engines ?? []).map((engine) => (
+              {pickableProfiles(h.meta, ownId).map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  <ProviderIcon engine={p.engine} />
+                  {p.label}
+                </SelectItem>
+              ))}
+              {plainEngines.map((engine) => (
                 <SelectItem key={engine.id} value={engine.id}>
+                  <ProviderIcon engine={engine.id} />
                   {engine.label}
                   {engine.supported ? '' : t('agents.unsupported')}
                 </SelectItem>
@@ -439,18 +470,19 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
       {v.engine === ENGINE.openrouter && (
         <p className="-mt-2 text-xs text-muted-foreground">{t('agents.openRouterSetupHint')}</p>
       )}
-      {engineInfo && <EngineSetup engine={engineInfo} className="-mt-2" />}
+      {engineInfo && <EngineSetup engine={engineInfo} isSignedOut={isSignedOut} className="-mt-2" />}
       {FALLBACK_ENGINES.includes(v.engine) && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('agents.fallbackEngine')}>
             <Select
-              value={v.fallbackEngine ?? NO_FALLBACK}
+              value={fallbackId ?? NO_FALLBACK}
               onValueChange={(x) => {
-                const fallback = FALLBACK_ENGINES.find((e) => e === x) ?? null;
-                set('fallbackEngine', fallback);
+                const fallback = fallbackChoices.find((p) => p.id === x);
+                set('fallbackEngine', fallback?.engine ?? null);
+                set('fallbackProfile', fallback ? storedProfile(fallback) : '');
                 // A model id or flags from another engine would make the fallback CLI fail at start.
                 set('fallbackModel', '');
-                set('fallbackExtraArgs', h.meta?.engines.find((e) => e.id === fallback)?.defaultExtraArgs ?? '');
+                set('fallbackExtraArgs', fallback?.extraArgs ?? '');
               }}
             >
               <SelectTrigger>
@@ -458,9 +490,10 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_FALLBACK}>{t('agents.noFallback')}</SelectItem>
-                {fallbackChoices.map((engine) => (
-                  <SelectItem key={engine.id} value={engine.id}>
-                    {engine.label}
+                {fallbackChoices.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    <ProviderIcon engine={p.engine} />
+                    {p.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -468,11 +501,7 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
           </Field>
           {v.fallbackEngine && (
             <Field label={t('agents.fallbackModel')}>
-              <ModelPicker
-                engine={h.meta?.engines.find((e) => e.id === v.fallbackEngine)}
-                value={v.fallbackModel}
-                onChange={(x) => set('fallbackModel', x)}
-              />
+              <ModelPicker engine={fallbackInfo} value={v.fallbackModel} onChange={(x) => set('fallbackModel', x)} />
             </Field>
           )}
         </div>
@@ -480,7 +509,7 @@ function AgentEditor({ open, close, agent }: { open: boolean; close: () => void;
       {FALLBACK_ENGINES.includes(v.engine) && v.fallbackEngine && (
         <ArgsField
           label={t('agents.fallbackExtraArguments')}
-          engine={h.meta?.engines.find((e) => e.id === v.fallbackEngine)}
+          engine={fallbackInfo}
           value={v.fallbackExtraArgs}
           placeholder={t('agents.fallbackExtraArgumentsPlaceholder')}
           onChange={(x) => set('fallbackExtraArgs', x)}
@@ -803,72 +832,6 @@ function AvatarPicker({
 }
 
 /** Pick from the engine's known models, or type any id the CLI accepts. Empty value = the CLI's default. */
-function ModelPicker({
-  engine,
-  value,
-  onChange,
-}: {
-  engine: EngineInfo | undefined;
-  value: string;
-  onChange: (model: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const models = engine?.models ?? [];
-  const typed = search.trim();
-  const isTypedNew = !!typed && !models.some((m) => m.id === typed);
-  const pick = (model: string) => {
-    onChange(model);
-    setOpen(false);
-    setSearch('');
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal">
-          <span className="truncate">
-            {value
-              ? (models.find((m) => m.id === value)?.label ?? value)
-              : engine?.id === ENGINE.openrouter
-                ? t('agents.openRouterModelPlaceholder')
-                : t('agents.cliDefault')}
-          </span>
-          <ChevronsUpDown className="opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="end">
-        <Command>
-          <CommandInput placeholder={t('agents.searchOrTypeModel')} value={search} onValueChange={setSearch} />
-          <CommandList>
-            {!isTypedNew && <CommandEmpty>{t('agents.noModelMatch')}</CommandEmpty>}
-            <CommandGroup>
-              <CommandItem value={t('agents.cliDefault')} onSelect={() => pick('')}>
-                <Check className={cn(value ? 'opacity-0' : 'opacity-100')} />
-                {t('agents.cliDefault')}
-              </CommandItem>
-              {models.map((m) => (
-                <CommandItem key={m.id} value={`${m.label} ${m.id}`} onSelect={() => pick(m.id)}>
-                  <Check className={cn(value === m.id ? 'opacity-100' : 'opacity-0')} />
-                  <span className="shrink-0">{m.label}</span>
-                  <span className="ml-auto truncate text-xs text-muted-foreground">{m.id}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-            {isTypedNew && (
-              <CommandGroup forceMount>
-                <CommandItem forceMount value={`use:${typed}`} onSelect={() => pick(typed)}>
-                  <Plus />
-                  {t('agents.useModel', { model: typed })}
-                </CommandItem>
-              </CommandGroup>
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 const RUN_DOT = {
   [RUN_STATUS.running]: 'bg-info',
   [RUN_STATUS.ok]: 'bg-success',
@@ -899,7 +862,7 @@ export function AgentDetail({ id }: { id: string }) {
     <>
       <PageHeading
         title={a.name}
-        subtitle={`${engineLine(a)} · ${t(`agents.isolationMode.${a.isolation}`)}`}
+        subtitle={`${engineLine(a, h.meta)} · ${t(`agents.isolationMode.${a.isolation}`)}`}
         back={{ label: t('agents.backToAgents'), onClick: () => (location.hash = `/${PAGE.agents}`) }}
         media={<Avatar agent={a} size={48} />}
         badges={

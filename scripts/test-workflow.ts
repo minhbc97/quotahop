@@ -715,8 +715,11 @@ assert.match(db.getMessage(quotaMsg.id)!.holdReason ?? '', /codex quota reached;
 const blockedFor = availability.engineBlock(ENGINE.codex)!.until - Date.now();
 assert.ok(blockedFor > 55 * 60_000 && blockedFor <= 3600_000, 'blocked until the reset the CLI reported');
 // A fallback takes over while the main engine is blocked; without one the mail waits.
-assert.equal(bus.pickEngine({ ...db.getAgent(coder.id)!, fallbackEngine: ENGINE.claude }), ENGINE.claude);
-assert.ok(typeof bus.pickEngine(db.getAgent(coder.id)!) === 'object');
+assert.deepEqual(bus.pickEngine({ ...db.getAgent(coder.id)!, fallbackEngine: ENGINE.claude }), {
+  engine: ENGINE.claude,
+  profile: '',
+});
+assert.ok('hold' in bus.pickEngine(db.getAgent(coder.id)!));
 delete process.env.FAKE_CODEX_QUOTA;
 availability.blockEngine(ENGINE.codex, 'test reset', 0);
 await settle();

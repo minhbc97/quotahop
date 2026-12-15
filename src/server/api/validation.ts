@@ -30,10 +30,13 @@ import {
   TRIGGER_KIND,
   USER_ID,
   isSameAgentName,
+  profileKey,
   type Engine,
+  type EngineProfile,
   type McpServerInput,
   type ReportSettings,
 } from '../../shared/contracts.ts';
+import { findProfile, listProfiles } from '../engines/profiles.ts';
 import { HttpError } from '../http/errors.ts';
 import { str } from '../http/request.ts';
 
@@ -167,7 +170,11 @@ export function settingsFields(v: unknown, workspaceId: string): Partial<Workspa
       defaults.fallbackEngine === null || defaults.fallbackEngine === ''
         ? null
         : FALLBACK_ENGINES.find((id) => id === defaults.fallbackEngine);
-    if (!engine || !isEngineSupported(engine) || (defaults.fallbackEngine && !fallback) || fallback === engine)
+    if (!engine || !isEngineSupported(engine) || (defaults.fallbackEngine && !fallback))
+      throw new HttpError(400, 'errors.fieldInvalid', { field: 'engineDefaults' });
+    const engineProfile = profileRef(defaults.engineProfile, engine);
+    const fallbackProfile = fallback ? profileRef(defaults.fallbackProfile, fallback) : '';
+    if (fallback && profileKey(fallback, fallbackProfile) === profileKey(engine, engineProfile))
       throw new HttpError(400, 'errors.fieldInvalid', { field: 'engineDefaults' });
     const text = (key: string, max: number) => {
       const value = defaults[key] ?? '';
@@ -177,10 +184,12 @@ export function settingsFields(v: unknown, workspaceId: string): Partial<Workspa
     };
     out.engineDefaults = {
       engine,
+      engineProfile,
       model: text('model', 100),
       command: text('command', 300),
       extraArgs: text('extraArgs', 1000),
       fallbackEngine: fallback ?? null,
+      fallbackProfile,
       fallbackModel: text('fallbackModel', 100),
       fallbackExtraArgs: text('fallbackExtraArgs', 1000),
     };
@@ -257,6 +266,66 @@ function reportSettings(v: unknown, workspaceId: string): ReportSettings {
     sprintDays,
     writerId,
     writerNote: str(r.writerNote).slice(0, MAX_WRITER_NOTE),
+  };
+}
+
+/**
+ * The stored form of a profile choice: empty for the engine's built-in one. A disabled profile cannot be picked, but
+ * the one already saved (`saved`) stays valid.
+ */
+function profileRef(raw: unknown, engine: Engine, saved?: string): string {
+  const id = str(raw);
+  const ref = id === engine ? '' : id;
+  if (!FALLBACK_ENGINES.includes(engine)) return '';
+  const profile = findProfile(engine, ref);
+  if (!profile || (!profile.isEnabled && ref !== saved)) throw new HttpError(400, 'errors.engineProfileUnavailable');
+  return ref;
+}
+
+/** Grok Build alone lists over 360 ids. */
+const MAX_MODELS = 1000;
+
+export function engineProfileFields(b: Record<string, unknown>, cur: EngineProfile): EngineProfile {
+  const text = (key: 'label' | 'command' | 'extraArgs', max: number) =>
+    b[key] === undefined ? cur[key] : str(b[key]).trim().slice(0, max);
+  const label = text('label', 60);
+  const command = text('command', 500);
+  if (!label) throw new HttpError(400, 'errors.fieldInvalid', { field: 'label' });
+  if (!command) throw new HttpError(400, 'errors.fieldInvalid', { field: 'command' });
+  if (listProfiles().some((p) => p.id !== cur.id && p.label.toLowerCase() === label.toLowerCase()))
+    throw new HttpError(400, 'errors.engineProfileNameExists', { name: label });
+  const list = (key: 'hiddenModels' | 'customModels'): unknown[] => {
+    const value = b[key];
+    if (!Array.isArray(value) || value.length > MAX_MODELS)
+      throw new HttpError(400, 'errors.fieldInvalid', { field: key });
+    return value;
+  };
+  return {
+    id: cur.id,
+    engine: cur.engine,
+    label,
+    command,
+    extraArgs: text('extraArgs', 1000),
+    isEnabled: b.isEnabled === undefined ? cur.isEnabled : !!b.isEnabled,
+    hiddenModels:
+      b.hiddenModels === undefined
+        ? cur.hiddenModels
+        : [
+            ...new Set(
+              list('hiddenModels')
+                .map((id) => str(id).trim().slice(0, 100))
+                .filter(Boolean),
+            ),
+          ],
+    customModels:
+      b.customModels === undefined
+        ? cur.customModels
+        : list('customModels').map((raw) => {
+            const model = (raw ?? {}) as Record<string, unknown>;
+            const id = str(model.id).trim().slice(0, 100);
+            if (!id) throw new HttpError(400, 'errors.fieldInvalid', { field: 'customModels' });
+            return { id, label: str(model.label).trim().slice(0, 100) || id };
+          }),
   };
 }
 
@@ -344,8 +413,21 @@ export function agentFields(b: Record<string, unknown>, workspaceId: string, cur
     if (fallback === undefined) throw new HttpError(400, 'errors.fieldInvalid', { field: 'fallbackEngine' });
     out.fallbackEngine = fallback;
   }
-  // Falling back to the engine itself would only retry the same exhausted plan.
-  if ((out.fallbackEngine ?? cur?.fallbackEngine) === engine) out.fallbackEngine = null;
+  // A profile belongs to one engine, so switching the engine alone goes back to the built-in profile.
+  if (b.engineProfile !== undefined || (cur && engine !== cur.engine))
+    out.engineProfile = profileRef(b.engineProfile, engine, cur?.engineProfile);
+  const fallbackEngine = out.fallbackEngine === undefined ? (cur?.fallbackEngine ?? null) : out.fallbackEngine;
+  if (b.fallbackProfile !== undefined || (cur && fallbackEngine !== cur.fallbackEngine))
+    out.fallbackProfile = fallbackEngine ? profileRef(b.fallbackProfile, fallbackEngine, cur?.fallbackProfile) : '';
+  // Falling back to the same account would only retry the same exhausted plan.
+  if (
+    fallbackEngine &&
+    profileKey(fallbackEngine, out.fallbackProfile ?? cur?.fallbackProfile) ===
+      profileKey(engine, out.engineProfile ?? cur?.engineProfile)
+  ) {
+    out.fallbackEngine = null;
+    out.fallbackProfile = '';
+  }
 
   const isolation = out.isolation ?? cur?.isolation ?? ISOLATION.worktree;
   if (engine === ENGINE.custom && !(out.command ?? cur?.command)?.trim())

@@ -127,7 +127,7 @@ function hubApiLines(ws: Workspace): string[] {
     '- Messages: GET /api/messages/<id> returns one message in full, for a teammate report that was cut. Fetch it only',
     '  when you must pass its details on; otherwise act on the summary.',
     "- Ask the user first (needs_human) before deleting anything, and before setting or changing an agent's engine flags:",
-    '  command, extraArgs, fallbackExtraArgs, allowedCommands, mcpServers, isolation or cwd. They decide what it may do on this machine.',
+    '  command, extraArgs, fallbackExtraArgs, allowedCommands, mcpServers, isolation, cwd or engine profiles. They decide what it may do on this machine.',
   ];
 }
 

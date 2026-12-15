@@ -6,6 +6,7 @@ import {
   TASK_STATUS,
   USER_ID,
   HUB_ID,
+  profileKey,
   type Engine,
 } from '../shared/contracts.ts';
 import { spawn, execFileSync } from 'node:child_process';
@@ -35,8 +36,9 @@ import {
   type Workspace,
 } from './db.ts';
 import { adapterFor, type TurnResult } from './engines/index.ts';
-import { engineDefaults } from './engines/catalog.ts';
 import { engineBlock } from './availability.ts';
+import { findProfile } from './engines/profiles.ts';
+import { profileEnv } from './engines/profile-home.ts';
 import { OPENROUTER_API_KEY_ENV } from './engines/openrouter.ts';
 import { hasGitHead, isWorktreeOf, worktreesBase } from './git.ts';
 import { emit } from './events.ts';
@@ -114,6 +116,16 @@ export const OPEN_TASK = new Set<string>([
   TASK_STATUS.blocked,
 ]);
 
+/** An engine and which of its profiles; an empty profile is the built-in one. */
+export interface EngineRef {
+  engine: Engine;
+  profile: string;
+}
+
+export const ownEngine = (agent: Agent): EngineRef => ({ engine: agent.engine, profile: agent.engineProfile });
+const isSameEngine = (a: EngineRef, b: EngineRef) =>
+  profileKey(a.engine, a.profile) === profileKey(b.engine, b.profile);
+
 export interface Incoming {
   message: Message;
   fromName: string;
@@ -148,7 +160,7 @@ const liveNote = (code: string) =>
  * Run one headless turn of an agent for the messages waiting for it (the first one owns the run), on `engine`:
  * the agent's own, or its fallback while its own is out of quota.
  */
-export async function runTurn(agentId: string, batch: Incoming[], engine?: Engine): Promise<TurnOutcome> {
+export async function runTurn(agentId: string, batch: Incoming[], engine?: EngineRef): Promise<TurnOutcome> {
   const turn = new AbortController();
   turns.set(agentId, turn);
   try {
@@ -167,7 +179,7 @@ export async function runTurn(agentId: string, batch: Incoming[], engine?: Engin
 async function takeTurn(
   agentId: string,
   batch: Incoming[],
-  engine: Engine | undefined,
+  engine: EngineRef | undefined,
   stop: AbortSignal,
 ): Promise<TurnOutcome> {
   const message = batch[0]!.message;
@@ -177,9 +189,11 @@ async function takeTurn(
   updateAgent(agent.id, { status: AGENT_STATUS.working });
   emit({ type: 'agent', workspaceId: ws.id, id: agent.id });
 
-  const target = engine ?? agent.engine;
-  const sessionEngine = agent.activeEngine ?? agent.engine;
-  if (agent.sessionId && sessionEngine !== target)
+  const target = engine ?? ownEngine(agent);
+  const sessionEngine = agent.activeEngine
+    ? { engine: agent.activeEngine, profile: agent.activeProfile }
+    : ownEngine(agent);
+  if (agent.sessionId && !isSameEngine(sessionEngine, target))
     agent = { ...agent, ...(await leaveSession(agent, sessionEngine, ws, message.id, stop)) };
   else if (agent.sessionId) {
     const rotation = shouldRotate(agent, agent.sessionId);
@@ -188,9 +202,11 @@ async function takeTurn(
     else if (rotation === 'size')
       agent = { ...agent, ...(await rotateSession(runsAs(agent, sessionEngine), ws, message.id, stop)) };
   }
-  const activeEngine = target === agent.engine ? null : target;
-  if (agent.activeEngine !== activeEngine) updateAgent(agent.id, { activeEngine });
-  const current = runsAs({ ...agent, activeEngine }, target);
+  const isOwn = isSameEngine(target, ownEngine(agent));
+  const active = { activeEngine: isOwn ? null : target.engine, activeProfile: isOwn ? '' : target.profile };
+  if (agent.activeEngine !== active.activeEngine || agent.activeProfile !== active.activeProfile)
+    updateAgent(agent.id, active);
+  const current = runsAs({ ...agent, ...active }, target);
   const missing = missingBriefs(current, batch);
   const formatted = batch.map((m) =>
     formatIncoming(
@@ -329,9 +345,17 @@ type SessionPatch = Pick<Agent, 'sessionId' | 'turnsInSession' | 'handoff'>;
  * Switching engines: a session only resumes on the CLI that made it. The old engine writes the handoff note when it
  * still can; an engine that is out of quota cannot, so the hub writes one from the agent's recent messages.
  */
-async function leaveSession(agent: Agent, sessionEngine: Engine, ws: Workspace, messageId: string, stop: AbortSignal) {
-  if (!engineBlock(sessionEngine)) return rotateSession(runsAs(agent, sessionEngine), ws, messageId, stop);
-  return hubHandoff(agent, ws, `${sessionEngine} ran out of quota before you could write a note`);
+async function leaveSession(
+  agent: Agent,
+  sessionEngine: EngineRef,
+  ws: Workspace,
+  messageId: string,
+  stop: AbortSignal,
+) {
+  // A deleted profile has no sign-in left to ask for a note with.
+  const profile = findProfile(sessionEngine.engine, sessionEngine.profile);
+  if (profile && !engineBlock(profile.id)) return rotateSession(runsAs(agent, sessionEngine), ws, messageId, stop);
+  return hubHandoff(agent, ws, `${profile?.label ?? sessionEngine.engine} could not be asked for a note`);
 }
 
 /** Drop the session with a note the hub writes from the agent's recent messages, at no model cost. */
@@ -355,16 +379,19 @@ function hubHandoff(agent: Agent, ws: Workspace, why: string): SessionPatch {
 }
 
 /** The agent as it runs on `engine`: on a fallback it borrows that CLI's default command, and its own fallback flags. */
-function runsAs(agent: Agent, engine: Engine): Agent {
-  if (engine === agent.engine) return agent;
-  const defaults = engineDefaults(engine);
+function runsAs(agent: Agent, target: EngineRef): Agent {
+  if (isSameEngine(target, ownEngine(agent))) return agent;
+  const { engine, profile } = target;
+  const defaults = findProfile(engine, profile);
+  if (!defaults) throw new Error(`The fallback engine of "${agent.name}" was removed; pick another one`);
   return {
     ...agent,
     engine,
+    engineProfile: profile,
     model: agent.fallbackModel,
-    command: defaults.defaultCommand,
+    command: defaults.command,
     // The default flags can break on this machine (e.g. Codex's Windows sandbox), so the agent may set its own.
-    extraArgs: agent.fallbackExtraArgs.trim() || defaults.defaultExtraArgs,
+    extraArgs: agent.fallbackExtraArgs.trim() || defaults.extraArgs,
     // A fallback only stands in for a while, so it starts lean (cheapest) rather than with every user plugin.
     isLean: true,
     mcpServers: [],
@@ -436,7 +463,7 @@ async function runPrompt(
         adapter.formatInput?.(prompt) ?? prompt,
         cwd,
         timeoutMs,
-        { HUB_OUTBOX: outbox, HUB_AGENT: agent.name, HUB_URL },
+        { HUB_OUTBOX: outbox, HUB_AGENT: agent.name, HUB_URL, ...profileEnv(agent.engine, agent.engineProfile) },
         stop,
         terminal,
         live,
@@ -444,7 +471,7 @@ async function runPrompt(
       );
       // Killed by us after the CLI reported the turn finished: that is a normal end, not a crash.
       exitCode = out.endedEarly ? 0 : out.code;
-      result = adapter.parse(out.stdout, out.stderr, exitCode);
+      result = adapter.parse(out.stdout, out.stderr, exitCode, agent);
       if (out.timedOut || out.stopped) {
         result.isError = true;
         result.text = out.stopped ? STOPPED : `Timed out after ${ws.settings.turnTimeoutMin} min`;

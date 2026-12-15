@@ -155,7 +155,7 @@ export function WorkflowsPage() {
                           name: step.agentId ? (h.agentById(step.agentId)?.name ?? t('common.you')) : t('common.you'),
                         })}
                       </p>
-                      {step.approval && <p className="text-xs text-primary">{t('workflows.youApproveAfter')}</p>}
+                      {step.approval && <p className="text-xs text-primary-ink">{t('workflows.youApproveAfter')}</p>}
                     </div>
                   </li>
                 ))}

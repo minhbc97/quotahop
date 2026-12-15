@@ -8,7 +8,7 @@ import { emit } from '../events.ts';
 import { resetSession, stopTurn } from '../runner.ts';
 import { terminalOutput } from '../terminal.ts';
 import { on } from '../http/router.ts';
-import { agentCreationDefaults } from '../engines/catalog.ts';
+import { agentCreationDefaults } from '../engines/profiles.ts';
 
 on('GET', '/api/workspaces/:ws/agents', (_q, _r, p) => listAgents(needWorkspace(p.ws!).id));
 
@@ -30,11 +30,16 @@ on('POST', '/api/workspaces/:ws/agents', async (req, _r, p) => {
 on('PATCH', '/api/agents/:id', async (req, _r, p) => {
   const agent = needAgent(p.id!);
   const fields = agentFields(await body(req), agent.workspaceId, agent);
-  const engineChanged = fields.engine !== undefined && fields.engine !== agent.engine;
+  const engineChanged =
+    (fields.engine !== undefined && fields.engine !== agent.engine) ||
+    (fields.engineProfile !== undefined && fields.engineProfile !== agent.engineProfile);
   // A finishing turn would store the old engine's session id after the switch.
   if (engineChanged && isAgentRunning(agent.id)) throw new HttpError(409, 'errors.agentRunningCannotSwitchEngine');
-  // Session ids belong to one CLI; resuming another engine with it fails at start.
-  updateAgent(agent.id, engineChanged ? { ...fields, sessionId: null, turnsInSession: 0, activeEngine: null } : fields);
+  // Session ids belong to one CLI and account; resuming another engine with it fails at start.
+  updateAgent(
+    agent.id,
+    engineChanged ? { ...fields, sessionId: null, turnsInSession: 0, activeEngine: null, activeProfile: '' } : fields,
+  );
   if (fields.paused !== undefined && !isAgentRunning(agent.id)) {
     updateAgent(agent.id, { status: fields.paused ? AGENT_STATUS.paused : AGENT_STATUS.idle });
   }

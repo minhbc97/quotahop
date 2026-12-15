@@ -21,6 +21,54 @@ export const ENGINE = {
 export type Engine = ValueOf<typeof ENGINE>;
 export const ENGINES = Object.values(ENGINE);
 
+/**
+ * One set-up of an engine: its name, command, flags and models. Every CLI has a built-in one whose id is the engine
+ * itself; users add more, e.g. a second account.
+ */
+export interface EngineProfile {
+  id: string;
+  engine: Engine;
+  label: string;
+  command: string;
+  /** Flags new agents on this profile start with. */
+  extraArgs: string;
+  isEnabled: boolean;
+  /** Ids left out of the model picker. */
+  hiddenModels: string[];
+  customModels: EngineModel[];
+}
+
+export interface EngineProfileInfo extends EngineProfile {
+  /** The CLI as set up on this machine, with its normal sign-in; added profiles sign in to an account of their own. */
+  isBuiltIn: boolean;
+}
+
+/** Model lists read from the CLIs themselves; they replace the built-in ones. */
+export type EngineModels = Partial<Record<Engine, EngineModel[]>>;
+
+export const LOGIN_STATUS = { idle: 'idle', running: 'running', done: 'done', failed: 'failed' } as const;
+
+/** The sign-in a CLI is running in the background. */
+export interface EngineLogin {
+  status: (typeof LOGIN_STATUS)[keyof typeof LOGIN_STATUS];
+  /** The web page it waits for; null until the CLI prints it. */
+  url: string | null;
+  /** Whether that page may end on a code to hand back to the CLI. */
+  acceptsCode: boolean;
+}
+
+/**
+ * Variable that moves a CLI's own folder, sign-in included (verified on Claude Code 2.1.329 and Codex 0.164.0).
+ * Antigravity and Grok Build (cursor) have none, so they keep one account per machine and cannot be added twice.
+ */
+export const ENGINE_HOME_ENV: Partial<Record<Engine, string>> = {
+  [ENGINE.claude]: 'CLAUDE_CONFIG_DIR',
+  [ENGINE.codex]: 'CODEX_HOME',
+};
+
+/** Id of the profile an agent runs on; agents store an empty profile for the engine's built-in one. */
+export const profileKey = (engine: Engine, profile: string | undefined) => profile || engine;
+
 export const ISOLATION = { worktree: 'worktree', shared: 'shared', custom: 'custom' } as const;
 export type Isolation = ValueOf<typeof ISOLATION>;
 export const ISOLATIONS = Object.values(ISOLATION);
@@ -127,10 +175,13 @@ export interface WorkspaceSettings {
 
 export interface EngineDefaults {
   engine: Engine;
+  /** Empty = the engine's built-in profile. */
+  engineProfile: string;
   model: string;
   command: string;
   extraArgs: string;
   fallbackEngine: Engine | null;
+  fallbackProfile: string;
   fallbackModel: string;
   fallbackExtraArgs: string;
 }
@@ -138,10 +189,12 @@ export interface EngineDefaults {
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
   engineDefaults: {
     engine: ENGINE.claude,
+    engineProfile: '',
     model: '',
     command: 'claude',
     extraArgs: '--permission-mode acceptEdits',
     fallbackEngine: null,
+    fallbackProfile: '',
     fallbackModel: '',
     fallbackExtraArgs: '',
   },
@@ -178,6 +231,8 @@ export interface Agent {
   goal: string;
   briefFiles: string[];
   engine: Engine;
+  /** Empty = the engine's built-in profile. */
+  engineProfile: string;
   model: string;
   command: string;
   extraArgs: string;
@@ -201,12 +256,15 @@ export interface Agent {
   allowedCommands: string[];
   /** CLI engine the agent switches to while its own engine is out of quota; null = wait instead. */
   fallbackEngine: Engine | null;
+  /** Profile of the fallback engine, which may be another account of the agent's own engine; empty = built-in. */
+  fallbackProfile: string;
   /** Model on the fallback engine; empty = that CLI's default. */
   fallbackModel: string;
   /** Extra CLI flags on the fallback engine; empty = that engine's default flags. */
   fallbackExtraArgs: string;
   /** The engine the current session runs on when it is not `engine` (the agent is on its fallback). */
   activeEngine: Engine | null;
+  activeProfile: string;
   sessionId: string | null;
   turnsInSession: number;
   paused: boolean;
@@ -397,7 +455,7 @@ export interface EngineInfo {
   configured: boolean | null;
   /** Official install guide; null for engines with nothing to install. */
   installUrl: string | null;
-  /** Command the user runs once in a terminal to sign the CLI in; the hub reuses that sign-in. */
+  /** The CLI's own sign-in command; null for engines with no account on this machine. */
   loginCommand: string | null;
   models: EngineModel[];
   /** Common flags the form offers as on/off choices, so nobody has to know the CLI's syntax. */
@@ -406,8 +464,13 @@ export interface EngineInfo {
 
 export interface EngineStatus {
   engine: Engine;
+  /** Profile id. */
+  profile: string;
   installed: boolean | null;
   version: string | null;
+  /** As the CLI itself says; null when it does not tell. */
+  isSignedIn: boolean | null;
+  plan: string | null;
 }
 
 /** One flag set of an engine's CLI; the UI names it by `agents.argPreset.<id>`. */
@@ -477,6 +540,7 @@ export interface Meta {
   version: string;
   latestVersion: string | null;
   engines: EngineInfo[];
+  engineProfiles: EngineProfileInfo[];
   isolations: Agent['isolation'][];
   resetPolicies: Agent['resetPolicy'][];
   /** MCP servers found in the user's Claude Code config and plugins, for the agent's MCP picker. */
@@ -559,7 +623,7 @@ export interface Report {
 
 /** Plan limits are per engine account (shared by every agent on that engine), not per agent. */
 /** `quota`: a provider limit with no known window, known only once it is hit (Antigravity). */
-export const LIMIT_WINDOW = { session: 'session', week: 'week', quota: 'quota' } as const;
+export const LIMIT_WINDOW = { session: 'session', week: 'week', quota: 'quota', month: 'month' } as const;
 export type LimitWindow = ValueOf<typeof LIMIT_WINDOW>;
 
 export const USAGE_STATUS = {
@@ -583,6 +647,8 @@ export interface UsageWindow {
 
 export interface EngineUsage {
   engine: Engine;
+  /** Profile id. */
+  profile: string;
   label: string;
   plan: string | null;
   status: UsageStatus;

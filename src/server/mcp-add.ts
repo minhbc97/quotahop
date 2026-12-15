@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { ENGINE, MCP_TRANSPORT, type Engine, type McpServerInput } from '../shared/contracts.ts';
 import { DomainError } from './domain-error.ts';
-import { engineDefaults } from './engines/catalog.ts';
+import { engineBuiltIn } from './engines/catalog.ts';
 import { claudeMcpServers } from './engines/claude-mcp.ts';
 import { codexMcpServers } from './engines/codex.ts';
 import { OPENROUTER_API_KEY_ENV } from './engines/openrouter.ts';
@@ -42,7 +42,7 @@ export async function addMcpServer(server: McpServerInput): Promise<void> {
 }
 
 function runAdd(engine: Engine, server: McpServerInput): Promise<void> {
-  const cmd = [engineDefaults(engine).defaultCommand, ...mcpAddArgs(engine, server).map(q)].join(' ');
+  const cmd = [engineBuiltIn(engine).defaultCommand, ...mcpAddArgs(engine, server).map(q)].join(' ');
   const env = { ...process.env };
   delete env[OPENROUTER_API_KEY_ENV];
   return new Promise((resolve, reject) => {

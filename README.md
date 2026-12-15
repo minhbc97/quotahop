@@ -10,7 +10,7 @@
 
 ![QuotaHop home screen: each agent at a desk in a top-down office](site/assets/home.png)
 
-QuotaHop is a self-hosted local web UI for the agent CLIs you already pay for (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, or any custom command). It stops your agents from burning through subscriptions on bloated context and keeps work moving when a 5-hour quota runs out:
+QuotaHop is a self-hosted local web UI for the agent CLIs you already pay for (**Claude Code**, **Codex**, **Antigravity**, **Grok Build** (formerly Cursor), or any custom command). It stops your agents from burning through subscriptions on bloated context and keeps work moving when a 5-hour quota runs out:
 
 - **~80% less Claude Code baseline overhead (Lean Mode)**: Headless `claude -p` loads user plugins, hooks, skills, and every MCP (~49k tokens per call). Lean Mode passes `--strict-mcp-config`, `--setting-sources project,local`, and core tools only (~10k tokens), with per-agent MCP selection for both Claude Code and Codex.
 - **Auto-failover on 5-hour quota limits**: Reads each CLI's usage limits. When Claude, Codex, or Antigravity hits your threshold, QuotaHop writes a **handoff note** and switches the agent to your fallback engine—keeping the task's git worktree intact—or holds work until reset.
@@ -81,6 +81,7 @@ In the UI:
 | `HUB_PORT` | `4310` | HTTP port |
 | `AGENT_HUB_NO_UPDATE_CHECK=1` | unset | Disable the automatic npm version check. The hub checks in the background; configured OpenRouter agents also call the OpenRouter API. |
 | `OPENROUTER_API_KEY` | none | Needed only for OpenRouter agents. Never stored in the DB or passed to CLI processes |
+| `CURSOR_API_KEY` | none | Optional, for Grok Build: lets the hub read its plan usage in %. Never stored; the CLI also reads it and then signs in with it |
 | `<data>/models.json` | built-in list | Replaces an engine's model list in the picker, e.g. `{"claude":[{"id":"claude-opus-5-5","label":"Opus 5.5"}]}` |
 
 ## Safety

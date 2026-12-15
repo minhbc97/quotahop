@@ -87,6 +87,16 @@ export function HubProvider({ children }: { children: ReactNode }) {
   wsRef.current = wsId;
   // Long-open tabs still learn about a release the server found after the page loaded.
   const metaQuery = useQuery({ queryKey: qk.meta, queryFn: api.meta, refetchInterval: META_REFRESH_MS });
+  // Read apart from meta: the CLI takes seconds to answer, and the page must not wait for it.
+  const modelsQuery = useQuery({ queryKey: qk.engineModels, queryFn: api.engineModels, staleTime: Infinity });
+  const meta = useMemo<Meta | null>(() => {
+    const models = modelsQuery.data;
+    if (!metaQuery.data || !models) return metaQuery.data ?? null;
+    return {
+      ...metaQuery.data,
+      engines: metaQuery.data.engines.map((e) => ({ ...e, models: models[e.id] ?? e.models })),
+    };
+  }, [metaQuery.data, modelsQuery.data]);
   const workspacesQuery = useQuery({ queryKey: qk.workspaces, queryFn: api.workspaces });
   const workspaces = workspacesQuery.data ?? [];
   const ws = workspaces.find((workspace) => workspace.id === wsId) ?? null;
@@ -257,7 +267,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
     const byId = new Map(agents.map((a) => [a.id, a]));
     return {
       ready,
-      meta: metaQuery.data ?? null,
+      meta,
       workspaces,
       ws,
       agents,
@@ -276,7 +286,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
     };
   }, [
     ready,
-    metaQuery.data,
+    meta,
     workspaces,
     ws,
     agents,

@@ -27,4 +27,6 @@ export const qk = {
   terminal: (agentId: string) => ['terminal', agentId] as const,
   usage: ['usage'] as const,
   engineStatuses: ['engineStatuses'] as const,
+  engineModels: ['engineModels'] as const,
+  engineLogin: (profileId: string) => ['engineLogin', profileId] as const,
 };

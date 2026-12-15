@@ -1,5 +1,5 @@
 import { Network, SquareTerminal } from 'lucide-react';
-import { siClaude, type SimpleIcon } from 'simple-icons';
+import { siClaude, siCursor, type SimpleIcon } from 'simple-icons';
 import antigravityIcon from '@lobehub/icons-static-svg/icons/antigravity-color.svg';
 import codexIcon from '@lobehub/icons-static-svg/icons/codex-color.svg';
 import { ENGINE, type Engine } from '@/lib/api';
@@ -8,11 +8,14 @@ import { cn } from '@/lib/utils';
 /** Brand marks: simple-icons (CC0) where it has one; it dropped OpenAI's, so Codex and Antigravity come from lobe-icons (MIT). */
 const BRAND: Partial<Record<Engine, SimpleIcon>> = {
   [ENGINE.claude]: siClaude,
+  [ENGINE.cursor]: siCursor,
 };
 const BRAND_IMAGE: Partial<Record<Engine, string>> = {
   [ENGINE.codex]: codexIcon,
   [ENGINE.antigravity]: antigravityIcon,
 };
+
+const BLACK = '000000';
 
 export function ProviderIcon({ engine, className }: { engine: Engine; className?: string }) {
   const image = BRAND_IMAGE[engine];
@@ -25,8 +28,8 @@ export function ProviderIcon({ engine, className }: { engine: Engine; className?
   }
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn('size-4 shrink-0', className)}>
-      {/* The brand color comes with the icon data from the package, not from the theme. */}
-      <path d={brand.path} style={{ fill: `#${brand.hex}` }} />
+      {/* The brand color comes with the icon data from the package; a black mark follows the text to show in dark mode. */}
+      <path d={brand.path} style={{ fill: brand.hex === BLACK ? 'currentColor' : `#${brand.hex}` }} />
     </svg>
   );
 }

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ProviderIcon } from '@/components/ProviderIcon';
 import { EngineSetup } from '@/components/EngineSetup';
+import { engineAs } from '@/lib/engines';
 import { useHub } from '@/lib/hub';
 import { i18n, t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,7 @@ const POLL_MS = 60_000;
 const NEAR_LIMIT_PERCENT = 80;
 const FULL_PERCENT = 100;
 const DAY_MS = 86_400_000;
+const WEEK_MS = 7 * DAY_MS;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 
@@ -50,7 +52,7 @@ export function UsageMeters() {
             readable.map((engine) => {
               const percent = headlinePercent(engine);
               return (
-                <span key={engine.engine} className="grid w-16 gap-1" title={engine.label}>
+                <span key={engine.profile} className="grid w-16 gap-1" title={engine.label}>
                   <span className="flex items-center justify-between gap-1 text-xs">
                     <ProviderIcon engine={engine.engine} className="size-3.5" />
                     <span className="font-semibold tabular-nums">{percent}%</span>
@@ -90,7 +92,7 @@ export function UsageMeters() {
         )}
         {!report && !error && <p className="px-4 py-3 text-xs text-muted-foreground">{t('usage.loading')}</p>}
         {report?.engines.map((engine) => (
-          <EngineSection key={engine.engine} engine={engine} />
+          <EngineSection key={engine.profile} engine={engine} />
         ))}
       </PopoverContent>
     </Popover>
@@ -99,7 +101,7 @@ export function UsageMeters() {
 
 function EngineSection({ engine }: { engine: EngineUsage }) {
   const percent = headlinePercent(engine);
-  const info = useHub().meta?.engines.find((e) => e.id === engine.engine);
+  const info = engineAs(useHub().meta, engine.engine, engine.profile);
   return (
     <section className="grid gap-3 border-b px-4 py-3 last:border-b-0">
       <div className="flex items-center gap-2">
@@ -128,13 +130,13 @@ function EngineSection({ engine }: { engine: EngineUsage }) {
         <p className="text-xs text-muted-foreground">{t(`usage.hint.${engine.status}`, { name: engine.label })}</p>
       )}
       {info && (engine.status === USAGE_STATUS.notInstalled || engine.status === USAGE_STATUS.notSignedIn) && (
-        <EngineSetup engine={info} />
+        <EngineSetup engine={info} isSignedOut />
       )}
     </section>
   );
 }
 
-function WindowRow({ window }: { window: UsageWindow }) {
+export function WindowRow({ window }: { window: UsageWindow }) {
   const used = Math.round(window.usedPercent);
   return (
     <div className="grid gap-1.5">
@@ -184,7 +186,8 @@ function formatReset(iso: string): string {
     return t('usage.resetsIn', { hours, minutes });
   }
   const time = at.toLocaleString(i18n.resolvedLanguage || 'en', {
-    weekday: 'short',
+    // A weekday alone is ambiguous for a monthly limit.
+    ...(left < WEEK_MS ? { weekday: 'short' } : { day: 'numeric', month: 'numeric' }),
     hour: 'numeric',
     minute: '2-digit',
   });

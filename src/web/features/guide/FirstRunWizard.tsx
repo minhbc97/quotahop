@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Copy } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ENGINE, FALLBACK_ENGINES, type Engine, type EngineDefaults } from '@/lib/api';
+import { AccountSection } from '@/features/engines/AccountSection';
 import { useHub } from '@/lib/hub';
 import { t } from '@/lib/i18n';
 import { qk } from '@/lib/query';
@@ -41,10 +40,12 @@ export function FirstRunWizard({
   const [defaults, setDefaults] = useState<EngineDefaults>(
     ws?.settings.engineDefaults ?? {
       engine: ENGINE.claude,
+      engineProfile: '',
       model: '',
       command: 'claude',
       extraArgs: '--permission-mode acceptEdits',
       fallbackEngine: null,
+      fallbackProfile: '',
       fallbackModel: '',
       fallbackExtraArgs: '',
     },
@@ -66,6 +67,7 @@ export function FirstRunWizard({
   const engines =
     h.meta?.engines.filter((engine) => engine.id !== ENGINE.custom && engine.id !== ENGINE.openrouter) ?? [];
   const mainEngine = engines.find((engine) => engine.id === defaults.engine);
+  const mainProfile = h.meta?.engineProfiles.find((profile) => profile.id === defaults.engine);
   const lead = h.agents.find((agent) => agent.isOrchestrator);
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen || lead || leadId) onOpenChange(nextOpen);
@@ -103,10 +105,12 @@ export function FirstRunWizard({
         role: t(`guide.setup.roles.${leadRole}`),
         goal: t(`guide.setup.roleGoals.${leadRole}`),
         engine: defaults.engine,
+        engineProfile: defaults.engineProfile,
         model: defaults.model,
         command: defaults.command,
         extraArgs: defaults.extraArgs,
         fallbackEngine: defaults.fallbackEngine,
+        fallbackProfile: defaults.fallbackProfile,
         fallbackModel: defaults.fallbackModel,
         fallbackExtraArgs: defaults.fallbackExtraArgs,
         isOrchestrator: true,
@@ -127,10 +131,12 @@ export function FirstRunWizard({
           role: t(`guide.setup.team.${role}.role`),
           goal: t(`guide.setup.team.${role}.goal`),
           engine: defaults.engine,
+          engineProfile: defaults.engineProfile,
           model: defaults.model,
           command: defaults.command,
           extraArgs: defaults.extraArgs,
           fallbackEngine: defaults.fallbackEngine,
+          fallbackProfile: defaults.fallbackProfile,
           fallbackModel: defaults.fallbackModel,
           fallbackExtraArgs: defaults.fallbackExtraArgs,
         }),
@@ -194,9 +200,11 @@ export function FirstRunWizard({
                   setDefaults((current) => ({
                     ...current,
                     engine: value as Engine,
+                    engineProfile: '',
                     command: engine.defaultCommand,
                     extraArgs: engine.defaultExtraArgs,
                     fallbackEngine: current.fallbackEngine === value ? null : current.fallbackEngine,
+                    fallbackProfile: current.fallbackEngine === value ? '' : current.fallbackProfile,
                     fallbackModel: current.fallbackEngine === value ? '' : current.fallbackModel,
                     fallbackExtraArgs: current.fallbackEngine === value ? '' : current.fallbackExtraArgs,
                   }));
@@ -214,34 +222,15 @@ export function FirstRunWizard({
                 </SelectContent>
               </Select>
             </Field>
-            {mainEngine && (
+            {mainProfile && (
               <div className="rounded-md border bg-muted/30 p-3">
-                <p className="font-medium">
-                  {mainEngine.label} ·{' '}
-                  {statuses.data?.find((status) => status.engine === mainEngine.id)?.installed === true
-                    ? t('engines.installed')
-                    : t('engines.statusUnknown')}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">{t('guide.setup.signInHelp')}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <code className="min-w-0 flex-1 rounded-sm bg-muted px-2 py-1 font-mono text-sm break-all">
-                    {mainEngine.loginCommand ?? t('engines.noSignInCommand')}
-                  </code>
-                  {mainEngine.loginCommand && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        void navigator.clipboard
-                          .writeText(mainEngine.loginCommand ?? '')
-                          .then(() => toast.success(t('engines.copied')))
-                      }
-                    >
-                      <Copy />
-                      {t('engines.copy')}
-                    </Button>
-                  )}
-                </div>
+                <AccountSection
+                  key={mainProfile.id}
+                  profile={mainProfile}
+                  info={mainEngine}
+                  status={statuses.data?.find((status) => status.profile === mainProfile.id)}
+                  usage={undefined}
+                />
               </div>
             )}
             <Field label={t('guide.setup.fallbackEngine')}>
@@ -251,6 +240,7 @@ export function FirstRunWizard({
                   setDefaults((current) => ({
                     ...current,
                     fallbackEngine: value === '__none__' ? null : (value as Engine),
+                    fallbackProfile: '',
                     fallbackExtraArgs: engines.find((engine) => engine.id === value)?.defaultExtraArgs ?? '',
                   }))
                 }

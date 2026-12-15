@@ -119,20 +119,21 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
     danger: t('settings.dangerZone'),
   }[section];
   return (
-    <div className="mx-auto w-full max-w-5xl">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid gap-1">
-          <p className="text-xs text-muted-foreground">{t('settings.breadcrumb', { section: sectionTitle })}</p>
-          <PageHeading title={t('settings.title')} subtitle={t('settings.description')} />
-        </div>
-        <Button variant="outline" onClick={onStartSetup}>
-          {t('guide.setup.open')}
-        </Button>
-      </div>
+    <div className="w-full">
+      <p className="mb-1 text-xs text-muted-foreground">{t('settings.breadcrumb', { section: sectionTitle })}</p>
+      <PageHeading
+        title={t('settings.title')}
+        subtitle={t('settings.description')}
+        action={
+          <Button variant="outline" onClick={onStartSetup}>
+            {t('guide.setup.open')}
+          </Button>
+        }
+      />
       <div className="grid items-start gap-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
         <aside className="grid h-fit gap-3 rounded-lg border bg-card p-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t('settings.search')}
               placeholder={t('settings.search')}
@@ -167,7 +168,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
             ))}
           </nav>
         </aside>
-        <div className="grid max-w-3xl min-w-0 items-start gap-4">
+        <div className="grid min-w-0 items-start gap-4">
           <SettingsCard
             className={
               !matches(
@@ -343,7 +344,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
                 value={form.routing}
                 onValueChange={(v) => setForm({ ...form, routing: v === ROUTING.mesh ? ROUTING.mesh : ROUTING.star })}
               >
-                <SelectTrigger className="w-64">
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -19,6 +19,14 @@ REST JSON tại `http://127.0.0.1:4310/api/...`. Kiểu dữ liệu chi tiết n
 | GET | `/api/meta` | `version` (đang chạy), `latestVersion` (bản mới hơn trên npm, hoặc `null`), danh sách engine (`id`, `label`, `supported`, `defaultCommand`, `defaultExtraArgs`, `installed`, `models`), isolation, reset policy, settings mặc định. |
 | POST | `/api/mcp-servers` | Thêm MCP server vào cấu hình cấp user của Claude Code và/hoặc Codex qua lệnh `mcp add` của chính CLI. Body: `name`, `transport` (`stdio` hoặc `http`), `command`, `args`, `env` (stdio), `url` (http), `engines`. Hub không lưu cấu hình; giá trị có ký tự đặc biệt của shell bị từ chối. |
 | GET | `/api/usage` | Hạn mức từng engine đọc từ CLI (cửa sổ hạn mức, % đã dùng, giờ reset, trạng thái đăng nhập). Kết quả được cache 1 phút; thêm `?refresh` để đọc lại ngay. |
+| GET | `/api/engines/status` | Từng hồ sơ engine: đã cài, phiên bản, đã đăng nhập, gói. Cache 1 phút; thêm `?refresh` để đọc lại |
+| GET | `/api/engines/models` | Danh sách model đọc từ CLI (hiện chỉ Grok Build), thay cho danh sách có sẵn. Cache 10 phút |
+| POST | `/api/engine-profiles` | Thêm hồ sơ engine: `engine`, `label`, `command`, `extraArgs`. Danh sách nằm trong `engineProfiles` của `/api/meta` |
+| PATCH | `/api/engine-profiles/:id` | `label`, `command`, `extraArgs`, `isEnabled`, `hiddenModels`, `customModels`. 409 khi tắt hồ sơ đang được dùng |
+| DELETE | `/api/engine-profiles/:id` | Xoá hồ sơ đã thêm cùng thư mục đăng nhập của nó. 409 nếu đang được dùng hoặc là hồ sơ có sẵn |
+| GET / POST / DELETE | `/api/engine-profiles/:id/login` | Xem / bắt đầu / huỷ đăng nhập trên web. Trả `{ status, url, acceptsCode }` |
+| POST | `/api/engine-profiles/:id/login/code` | `code`: mã mà trang đăng nhập của Claude hiện ra, chuyển thẳng cho CLI |
+| POST | `/api/engine-profiles/:id/logout` | Đăng xuất bằng lệnh của CLI |
 
 `installed` là `true` / `false` khi kiểm tra được lệnh trên PATH (`where` / `which`), `null` khi không biết.
 `models` lấy từ danh sách có sẵn, hoặc từ `data/models.json` nếu có.
@@ -38,7 +46,7 @@ REST JSON tại `http://127.0.0.1:4310/api/...`. Kiểu dữ liệu chi tiết n
 | --- | --- | --- |
 | GET | `/api/workspaces/:ws/agents` | |
 | POST | `/api/workspaces/:ws/agents` | `name` (bắt buộc), `role`, `goal`, `engine`, `model`, `command`, `extraArgs`, `isolation` (mặc định `worktree`), `cwd`, `isOrchestrator`, `resetPolicy`, `resetValue`, `briefFiles`, `allowedCommands`, `tint`, `avatarSeed` |
-| PATCH | `/api/agents/:id` | Các trường trên và `paused`. Đổi `engine` thì session bị xoá; 409 nếu agent đang chạy |
+| PATCH | `/api/agents/:id` | Các trường trên và `paused`. Thêm `engineProfile`, `fallbackProfile` (id hồ sơ, rỗng = hồ sơ có sẵn). Đổi `engine` hoặc `engineProfile` thì session bị xoá; 409 nếu agent đang chạy |
 | DELETE | `/api/agents/:id` | 409 nếu agent đang chạy hoặc là Lead Agent |
 | POST | `/api/agents/:id/new-session` | Bỏ session hiện tại |
 | POST | `/api/agents/:id/stop` | Dừng lượt đang chạy; 409 nếu agent không chạy |

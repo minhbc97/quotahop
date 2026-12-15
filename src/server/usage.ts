@@ -6,24 +6,23 @@ import {
   ENGINE,
   LIMIT_WINDOW,
   USAGE_STATUS,
-  type Engine,
   type EngineInfo,
   type EngineUsage,
   type UsageReport,
   type UsageWindow,
 } from '../shared/contracts.ts';
 import { noteUsage } from './availability.ts';
+import { profileEnv, profileHome } from './engines/profile-home.ts';
+import { listProfiles } from './engines/profiles.ts';
 
 /** The header shows "up to 1 min old"; within that, every caller shares one reading. */
 const CACHE_MS = 60_000;
 const CLAUDE_USAGE_TIMEOUT_MS = 30_000;
 const IS_WINDOWS = process.platform === 'win32';
-const CODEX_SESSIONS_DIR = join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'sessions');
+const CODEX_HOME = process.env.CODEX_HOME ?? join(homedir(), '.codex');
 const CODEX_ROLLOUT = /^rollout-.*\.jsonl$/;
 const DATE_FOLDER = /^\d+$/;
 const USAGE_REQUEST_ID = 'agent-hub-usage';
-/** Engines with a plan meter in the header; custom CLIs have no account to read. */
-const METERED: Engine[] = [ENGINE.claude, ENGINE.codex, ENGINE.antigravity, ENGINE.cursor];
 
 let cached: { at: number; report: Promise<UsageReport> } | null = null;
 
@@ -36,19 +35,25 @@ export function usageReport(engines: EngineInfo[], refresh: boolean): Promise<Us
   return report;
 }
 
+/** A changed profile may be another account, so the last reading no longer stands. */
+export const clearUsageCache = () => (cached = null);
+
 async function readReport(engines: EngineInfo[]): Promise<UsageReport> {
+  const enabled = listProfiles().filter((p) => p.isEnabled);
   const list = await Promise.all(
-    METERED.map(async (id): Promise<EngineUsage> => {
+    enabled.map(async ({ id: profile, engine: id, label, command }): Promise<EngineUsage> => {
       const info = engines.find((e) => e.id === id);
-      const base = { engine: id, label: info?.label ?? id, plan: null, windows: [] };
-      if (info?.installed === false) return { ...base, status: USAGE_STATUS.notInstalled };
+      const base = { engine: id, profile, label, plan: null, windows: [] };
+      const env = { ...process.env, ...profileEnv(id, profile) };
+      if (info?.installed === false && command === info.defaultCommand)
+        return { ...base, status: USAGE_STATUS.notInstalled };
       try {
-        if (id === ENGINE.claude) return { ...base, ...(await readClaude(info?.defaultCommand ?? id)) };
-        if (id === ENGINE.codex) return { ...base, ...readCodex() };
-        if (id === ENGINE.cursor) return { ...base, ...(await readCursor(info?.defaultCommand ?? id)) };
-        return { ...base, ...(await readAntigravity(info?.defaultCommand ?? id)) };
+        if (id === ENGINE.claude) return { ...base, ...(await readClaude(command, env)) };
+        if (id === ENGINE.codex) return { ...base, ...readCodex(profileHome(id, profile) ?? CODEX_HOME) };
+        if (id === ENGINE.cursor) return { ...base, ...(await readCursor(command)) };
+        return { ...base, ...(await readAntigravity(command)) };
       } catch (err) {
-        console.error(`usage: ${id}: ${(err as Error).message}`);
+        console.error(`usage: ${label}: ${(err as Error).message}`);
         return { ...base, status: USAGE_STATUS.error };
       }
     }),
@@ -63,12 +68,12 @@ type Reading = Pick<EngineUsage, 'status' | 'plan' | 'windows'>;
 const CLAUDE_USAGE_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
 
 /** Claude Code answers a `get_usage` control request without calling a model, using its own login. */
-function readClaude(command: string): Promise<Reading> {
+function readClaude(command: string, env: NodeJS.ProcessEnv): Promise<Reading> {
   return new Promise((resolve, reject) => {
     // Windows needs shell: true for .cmd shims; POSIX spawns directly so child.kill() ends claude instead of /bin/sh.
     const child = IS_WINDOWS
-      ? spawn(`${command} ${CLAUDE_USAGE_ARGS.join(' ')}`, { shell: true, windowsHide: true })
-      : spawn(command, CLAUDE_USAGE_ARGS, { shell: false });
+      ? spawn(`${command} ${CLAUDE_USAGE_ARGS.join(' ')}`, { shell: true, windowsHide: true, env })
+      : spawn(command, CLAUDE_USAGE_ARGS, { shell: false, env });
     let buffer = '';
     let settled = false;
     const timer = setTimeout(() => finish(new Error('timed out')), CLAUDE_USAGE_TIMEOUT_MS);
@@ -132,8 +137,8 @@ function claudeWindow(raw: unknown, window: UsageWindow['window'], now: number):
 }
 
 /** Codex writes its plan limits into every session log; the newest one is the current reading. */
-function readCodex(): Reading {
-  const file = newestRollout(CODEX_SESSIONS_DIR);
+function readCodex(home: string): Reading {
+  const file = newestRollout(join(home, 'sessions'));
   if (!file) return { status: USAGE_STATUS.noReading, plan: null, windows: [] };
   const lines = readFileSync(file, 'utf8').split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -198,17 +203,61 @@ function codexWindow(raw: unknown, window: UsageWindow['window'], now: number): 
 const CURSOR_ABOUT_ARGS = ['about', '--format', 'json'];
 const CURSOR_ABOUT_TIMEOUT_MS = 30_000;
 
-/** Cursor's CLI reports no plan limits, only the account and its plan; Windows needs a shell for the .cmd shim. */
+/** The CLI reports only the account and its plan; the limits need an API key, see readCursorLimits. Windows needs a shell for the .cmd shim. */
 function readCursor(command: string): Promise<Reading> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       command,
       CURSOR_ABOUT_ARGS,
       { timeout: CURSOR_ABOUT_TIMEOUT_MS, windowsHide: true, shell: IS_WINDOWS },
-      (err, stdout) => (err ? reject(err) : resolve(parseCursorAbout(stdout))),
+      (err, stdout) => {
+        if (err) return reject(err);
+        const key = process.env.GROK_BUILD_API_KEY?.trim() || process.env.CURSOR_API_KEY?.trim();
+        const about = parseCursorAbout(stdout);
+        if (!key || about.status === USAGE_STATUS.notSignedIn) return resolve(about);
+        readCursorLimits(key).then((limits) => resolve({ ...about, ...limits }), reject);
+      },
     );
     child.stdin?.end();
   });
+}
+
+const CURSOR_API = 'https://api2.cursor.sh';
+const CURSOR_API_TIMEOUT_MS = 10_000;
+
+/** The same two calls T3 Code makes. The key comes from the hub's own environment and is never stored or logged. */
+async function readCursorLimits(apiKey: string): Promise<Partial<Reading>> {
+  const accessToken = field(await postCursor('/auth/exchange_user_api_key', apiKey), 'accessToken');
+  if (typeof accessToken !== 'string') throw new Error('the API key was not accepted');
+  return parseCursorLimits(
+    await postCursor('/aiserver.v1.DashboardService/GetCurrentPeriodUsage', accessToken, {
+      'connect-protocol-version': '1',
+      'x-cursor-client-type': 'cli',
+    }),
+  );
+}
+
+async function postCursor(path: string, bearer: string, headers: Record<string, string> = {}): Promise<unknown> {
+  const res = await fetch(CURSOR_API + path, {
+    method: 'POST',
+    headers: { ...headers, authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
+    body: '{}',
+    redirect: 'error',
+    signal: AbortSignal.timeout(CURSOR_API_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
+  return res.json();
+}
+
+/** Empty when the plan reports no percentage, which leaves the sign-in reading as it is. */
+export function parseCursorLimits(raw: unknown): Partial<Reading> {
+  const usedPercent = field(field(raw, 'planUsage'), 'totalPercentUsed');
+  if (typeof usedPercent !== 'number' || !Number.isFinite(usedPercent)) return {};
+  const end = Number(field(raw, 'billingCycleEnd'));
+  return {
+    status: USAGE_STATUS.ok,
+    windows: [{ window: LIMIT_WINDOW.month, usedPercent, resetsAt: end > 0 ? new Date(end).toISOString() : null }],
+  };
 }
 
 /** `agent about --format json`; the account email only marks a sign-in and is not kept. */
