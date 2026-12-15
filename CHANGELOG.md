@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-15
+
+### Changed
+
+- Add engine accounts, web sign-in and Grok Build models
+
 ## [0.6.12] - 2026-12-14
 
 ### Changed
