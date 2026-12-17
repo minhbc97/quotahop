@@ -60,7 +60,8 @@ Mỗi agent chỉ chạy một lượt một lúc (`running` trong bộ nhớ).
 
 Tin `request` của **người dùng** gửi cho agent Claude đang chạy được chuyển thẳng vào lượt đó (`steerTurn`), trừ khi agent
 tạm dừng hoặc tin thuộc task khác. Tin mang mã ngẫu nhiên riêng của lượt, chỉ có trong prompt, để agent không nhầm chữ
-trong file với tin của người. CLI kết thúc mà chưa đọc thì tin về `queued`. Engine khác thì tin chờ lượt sau.
+trong file với tin của người. Tin mở đầu lượt không có mã, và lời dặn nói rõ điều đó để agent không từ chối tin thật.
+CLI kết thúc mà chưa đọc thì tin về `queued`. Engine khác thì tin chờ lượt sau.
 
 ## Giao thức outbox
 
