@@ -4,6 +4,7 @@
  */
 import {
   USER_ID,
+  HUB_ID,
   ENGINE,
   ISOLATION,
   MESSAGE_STATUS,
@@ -166,6 +167,27 @@ assert.deepEqual(
   [interrupted.id],
 );
 assert.equal(db.getMessage(interrupted.id)!.status, MESSAGE_STATUS.failed);
+
+// Loop guard: a turn continues the longest agent chain it read, unless it also read mail from the human or the hub.
+{
+  const mail = (fromId: string, toId: string, parentId: string | null) =>
+    db.createMessage({
+      workspaceId: ws.id,
+      fromId,
+      toId,
+      act: 'inform',
+      body: 'chain',
+      parentId,
+      status: MESSAGE_STATUS.delivered,
+    });
+  const start = mail(writer.id, editor.id, null);
+  const report = mail(editor.id, writer.id, mail(writer.id, editor.id, start.id).id);
+  const short = mail(editor.id, writer.id, null);
+  const wakeUp = mail(HUB_ID, writer.id, null);
+  assert.equal(db.agentHops(report.id), 3);
+  assert.equal(bus.chainParentOf([short, report]).id, report.id, 'batching never resets an agent loop');
+  assert.equal(bus.chainParentOf([report, wakeUp]).id, wakeUp.id, 'a scheduled wake-up starts a fresh chain');
+}
 
 // Worktree isolation needs a git repo with a commit; the agent form says so instead of failing on the first turn.
 {

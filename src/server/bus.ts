@@ -614,6 +614,18 @@ export function pickEngine(agent: Agent): EngineRef | { hold: string } {
 }
 
 /**
+ * The message a turn's outbox continues, for the loop guard. Mail from the human or the hub (a schedule) is new input,
+ * so a turn that reads one starts a fresh chain: otherwise a lead whose wake-ups arrive with its members' reports
+ * carries one ever-growing chain and the whole team stops at maxHops. Without such mail it continues the longest
+ * agent chain, so batching never resets a loop between agents.
+ */
+export function chainParentOf(batch: Message[]): Message {
+  const fresh = batch.find((m) => m.fromId === USER_ID || m.fromId === HUB_ID);
+  if (fresh) return fresh;
+  return batch.reduce((best, m) => (agentHops(m.id) > agentHops(best.id) ? m : best));
+}
+
+/**
  * Everything waiting for an agent goes into one turn: each turn re-reads the whole session, so three messages in
  * one turn cost far less than three turns.
  */
@@ -625,8 +637,7 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: EngineRef)
     emit({ type: 'message', workspaceId: agent.workspaceId, id: m.id });
   }
   const nameOf = (id: string) => (id === USER_ID || id === HUB_ID ? id : (team.find((a) => a.id === id)?.name ?? id));
-  // The outbox continues the longest agent chain in the batch, so batching never resets the loop guard.
-  const chainParent = batch.reduce((best, m) => (agentHops(m.id) > agentHops(best.id) ? m : best), msg);
+  const chainParent = chainParentOf(batch);
   const taskIds = new Set(batch.map((m) => m.taskId));
   // Set when the turn answered normally; an engine without an outbox (OpenRouter) reports through its reply instead.
   let silentReply: { read: Message[]; text: string } | null = null;
@@ -696,7 +707,7 @@ function start(agent: Agent, batch: Message[], team: Agent[], engine: EngineRef)
         else if (agentDone(task, agent.id, openRouterTaskReply.body))
           reportToDelegator(task, agent, openRouterTaskReply.body, msg.id);
       }
-      if (result.isError) for (const m of read) blockTaskOnFailure(m, agent.id, result.text);
+      if (failReason !== null) for (const m of read) blockTaskOnFailure(m, agent.id, failReason);
       else if (agent.engine !== ENGINE.openrouter) silentReply = { read, text: result.text };
     })
     .catch((err) => {

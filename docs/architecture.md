@@ -139,7 +139,8 @@ người rebase, thay vì tự dời worktree (hub sẽ đưa về lại).
   đọc.
 
 Một lượt có thể gom tối đa 10 tin đang chờ của cùng agent (OpenRouter chỉ một tin). Tin outbox của lượt đó nối vào
-chuỗi dài nhất trong lô để loop guard không bị đếm lại.
+chuỗi dài nhất trong lô để loop guard không bị đếm lại, trừ khi lô có tin của người dùng hoặc hub (vd. workflow đánh
+thức lead): khi đó lượt bắt đầu chuỗi mới, nếu không cả team chung một chuỗi và dừng ở `maxHops` sau vài giờ tự chạy.
 
 ## Khôi phục và độ bền
 
