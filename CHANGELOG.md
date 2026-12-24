@@ -5,6 +5,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-24
+
+### Changed
+
+- Start a fresh loop-guard chain when a turn reads user or hub mail
+- Stop agents rejecting user messages that open a turn
+
 ## [0.6.13] - 2026-12-15
 
 ### Changed
