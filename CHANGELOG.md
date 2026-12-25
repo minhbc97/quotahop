@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-25
+
+### Changed
+
+- Make reports a plain-language brief with Jira links
+
 ## [0.6.14] - 2026-12-24
 
 ### Changed
