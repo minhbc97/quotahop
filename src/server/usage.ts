@@ -204,7 +204,7 @@ const CURSOR_ABOUT_ARGS = ['about', '--format', 'json'];
 const CURSOR_ABOUT_TIMEOUT_MS = 30_000;
 
 /** The CLI reports only the account and its plan; the limits need an API key, see readCursorLimits. Windows needs a shell for the .cmd shim. */
-function readCursor(command: string): Promise<Reading> {
+export function readCursor(command: string): Promise<Reading> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       command,
@@ -213,7 +213,13 @@ function readCursor(command: string): Promise<Reading> {
       (err, stdout) => {
         if (err) return reject(err);
         const key = process.env.GROK_BUILD_API_KEY?.trim() || process.env.CURSOR_API_KEY?.trim();
-        const about = parseCursorAbout(stdout);
+        let about: Reading;
+        // A throw inside an execFile callback is uncaught and ends the whole hub (2026-12-25 21:16).
+        try {
+          about = parseCursorAbout(stdout);
+        } catch (parseError) {
+          return reject(parseError);
+        }
         if (!key || about.status === USAGE_STATUS.notSignedIn) return resolve(about);
         readCursorLimits(key).then((limits) => resolve({ ...about, ...limits }), reject);
       },

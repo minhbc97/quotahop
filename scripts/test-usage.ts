@@ -7,6 +7,7 @@ import {
   parseCodexRolloutLine,
   parseCursorAbout,
   parseCursorLimits,
+  readCursor,
 } from '../src/server/usage.ts';
 import {
   QUOTA_RECHECK_MS,
@@ -233,5 +234,7 @@ assert.deepEqual(parseCursorLimits({ billingCycleEnd: '1789876386000', planUsage
   windows: [{ window: 'month', usedPercent: 72.4, resetsAt: '2026-09-20T03:53:06.000Z' }],
 });
 assert.deepEqual(parseCursorLimits({ planUsage: {} }), {}, 'a plan without percentages keeps the sign-in reading');
+// `echo` prints its arguments, not JSON: the reading must fail as a rejection, never as an uncaught throw that ends the hub.
+await assert.rejects(readCursor('echo'), /unreadable about output/);
 
 console.log('usage test: PASS');
