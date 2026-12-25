@@ -14,6 +14,7 @@ import {
   createMessage,
   createReport,
   getAgent,
+  getTask,
   hasReportSince,
   listTasks,
   listWorkspaces,
@@ -34,8 +35,32 @@ const DAY_MS = 86_400_000;
 const QUESTION_PREVIEW_CHARS = 500;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const JIRA_PROJECT_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+/** Enough of a task's result for the writer to tell in plain words what it changed. */
+const RESULT_PREVIEW_CHARS = 300;
 
 export const isReportTime = (time: string) => TIME_PATTERN.test(time);
+
+/** Project keys from the comma-separated setting, upper-cased; null when one is not a Jira project key. */
+export function parseJiraProjects(text: string): string[] | null {
+  const keys = text
+    .split(',')
+    .map((key) => key.trim().toUpperCase())
+    .filter(Boolean);
+  return keys.every((key) => JIRA_PROJECT_PATTERN.test(key)) ? [...new Set(keys)] : null;
+}
+
+/**
+ * Jira keys of these projects the task names. The title and result say which issue the task is for; the body is read
+ * only without them, since a brief often cites related issues too.
+ */
+export function jiraKeysOf(task: Pick<Task, 'title' | 'body' | 'result'>, projects: string[]): string[] {
+  if (projects.length === 0) return [];
+  const pattern = new RegExp(`\\b(?:${projects.join('|')})-\\d+\\b`, 'g');
+  const find = (text: string) => [...new Set(text.match(pattern) ?? [])];
+  const named = find(`${task.title}\n${task.result}`);
+  return named.length ? named : find(task.body);
+}
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -82,16 +107,16 @@ export function dueReportKinds(settings: ReportSettings, at: Date): ReportKind[]
   ];
 }
 
-const toReportTask = (task: Task): ReportTask => ({
-  id: task.id,
-  key: task.key,
-  title: task.title,
-  assigneeId: task.assigneeId,
-  waitingReason: task.waitingReason,
-});
-
-export function reportStats(workspaceId: string, start: Date, end: Date): ReportStats {
+export function reportStats(workspaceId: string, start: Date, end: Date, jiraProjects: string[] = []): ReportStats {
   const [from, to] = [start.toISOString(), end.toISOString()];
+  const toReportTask = (task: Task): ReportTask => ({
+    id: task.id,
+    key: task.key,
+    title: task.title,
+    assigneeId: task.assigneeId,
+    waitingReason: task.waitingReason,
+    jiraKeys: jiraKeysOf(task, jiraProjects),
+  });
   const tasks = listTasks(workspaceId);
   const withStatus = (status: Task['status']) => tasks.filter((task) => task.status === status).map(toReportTask);
   return {
@@ -113,20 +138,52 @@ export function reportStats(workspaceId: string, start: Date, end: Date): Report
 
 const hasActivity = (stats: ReportStats) => stats.agents.length > 0 || stats.done.length > 0 || stats.createdCount > 0;
 
+const taskLine = (task: ReportTask, detail = '') =>
+  `  - ${task.title}${task.jiraKeys?.length ? ` [Jira: ${task.jiraKeys.join(', ')}]` : ''}${detail ? ` -- ${detail}` : ''}`;
+
 const taskLines = (tasks: ReportTask[]) =>
+  tasks.length ? tasks.map((task) => taskLine(task, task.waitingReason)) : ['  - none'];
+
+/** What a finished task changed, in the words of its own result, so the writer needs no lookups. */
+const doneLines = (tasks: ReportTask[], results: Map<string, string>) =>
   tasks.length
-    ? tasks.map((task) => `  - ${task.key} ${task.title}${task.waitingReason ? ` (${task.waitingReason})` : ''}`)
+    ? tasks.map((task) =>
+        taskLine(task, (results.get(task.id) ?? '').replace(/\s+/g, ' ').slice(0, RESULT_PREVIEW_CHARS)),
+      )
     : ['  - none'];
 
-/** The brief the writer gets: the numbers, so it needs no lookups, and what the summary should say. */
-function writerBrief(kind: ReportKind, start: Date, end: Date, stats: ReportStats, note: string): string {
+const doneResults = (stats: ReportStats) =>
+  new Map(stats.done.map((task) => [task.id, getTask(task.id)?.result ?? '']));
+
+/**
+ * The brief the writer gets. Its reply is the report the user reads first, so it asks for plain words grouped by
+ * product area instead of a task list: the task cards stay on the page for detail.
+ */
+function writerBrief(
+  kind: ReportKind,
+  start: Date,
+  end: Date,
+  stats: ReportStats,
+  settings: ReportSettings,
+  results: Map<string, string>,
+): string {
+  const jiraLink = settings.jiraUrl
+    ? `Write each Jira key as a Markdown link, e.g. [KEY-1](${settings.jiraUrl}KEY-1).`
+    : 'Mention Jira keys as plain text.';
   return [
-    `The hub closed the ${kind} report for ${start.toLocaleString()} to ${end.toLocaleString()}. Its numbers already show on the Reports page.`,
-    'Write the summary that goes with them as your reply to this message, in the language the user reads. Cover what got done and why it matters, what is still open and its next step, what is blocked and on whom, what the user must decide, and risks for the next period. Keep it short and plain; do not repeat the lists below.',
-    ...(note.trim() ? [note.trim()] : []),
+    `The hub closed the ${kind} report for ${start.toLocaleString()} to ${end.toLocaleString()}.`,
+    'Your reply to this message is the report itself, the first thing the user reads. Write it in the language the user reads, for a manager who does not read code. Use these Markdown headings, in order, and leave out a section that would be empty:',
+    '1. Summary: two or three sentences on how the period went.',
+    '2. Done: grouped by product area or feature (e.g. ordering, family accounts, admin), say what users or the team can now do that they could not before. Mark bug fixes as such.',
+    '3. In progress: what is being built and its next step.',
+    '4. Blocked or needs your decision: what is stuck, on whom, and what the user must decide.',
+    '5. Risks and next steps.',
+    `Do not use hub task keys (T-123), internal spec or step codes, file paths or code names. Name the Jira issue when a task has one. ${jiraLink}`,
+    'Leave out routine checks (keep-busy, smoke tests, sweeps) unless they found a problem.',
+    ...(settings.writerNote.trim() ? [settings.writerNote.trim()] : []),
     '',
-    `Done (${stats.done.length}):`,
-    ...taskLines(stats.done),
+    `Done (${stats.done.length}), each with the start of its result:`,
+    ...doneLines(stats.done, results),
     `In progress (${stats.inProgress.length}):`,
     ...taskLines(stats.inProgress),
     `Blocked (${stats.blocked.length}):`,
@@ -143,7 +200,7 @@ export function writeReport(ws: Workspace, kind: ReportKind, at = new Date(), op
   const settings = ws.settings.reports;
   const period = reportPeriod(kind, settings, at);
   if (!period) return null;
-  const stats = reportStats(ws.id, period.start, period.end);
+  const stats = reportStats(ws.id, period.start, period.end, parseJiraProjects(settings.jiraProjects) ?? []);
   if (options.skipIfQuiet && !hasActivity(stats)) return null;
   const writer = settings.writerId ? getAgent(settings.writerId) : undefined;
   const writerId = writer?.workspaceId === ws.id ? writer.id : null;
@@ -164,7 +221,7 @@ export function writeReport(ws: Workspace, kind: ReportKind, at = new Date(), op
       toId: writerId,
       act: ACT.request,
       subject: `Report: ${kind} ${period.end.toLocaleDateString()}`,
-      body: writerBrief(kind, period.start, period.end, stats, settings.writerNote),
+      body: writerBrief(kind, period.start, period.end, stats, settings, doneResults(stats)),
       urgent: true,
     });
     setReportRequest(report.id, request.id);

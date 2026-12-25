@@ -200,6 +200,7 @@ const toWorkspace = (r: Row): Workspace => {
       ...DEFAULT_SETTINGS,
       ...saved,
       engineDefaults: { ...DEFAULT_SETTINGS.engineDefaults, ...saved.engineDefaults },
+      reports: { ...DEFAULT_SETTINGS.reports, ...saved.reports },
     },
   };
 };

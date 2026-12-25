@@ -145,6 +145,10 @@ export interface ReportSettings {
   writerId: string;
   /** Extra instructions for the writer, e.g. what else to cover. */
   writerNote: string;
+  /** Jira issue link without the key, e.g. "https://acme.atlassian.net/browse/"; empty when there is no Jira. */
+  jiraUrl: string;
+  /** Jira project keys found in task text, comma-separated, e.g. "SCRUM, OPS". */
+  jiraProjects: string;
 }
 
 export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
@@ -154,6 +158,8 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   sprintDays: 14,
   writerId: '',
   writerNote: '',
+  jiraUrl: '',
+  jiraProjects: '',
 };
 
 export interface WorkspaceSettings {
@@ -575,6 +581,8 @@ export interface ReportTask {
   title: string;
   assigneeId: string | null;
   waitingReason: string;
+  /** Jira issues the task names; absent in reports closed before Jira links existed. */
+  jiraKeys?: string[];
 }
 
 export interface ReportQuestion {

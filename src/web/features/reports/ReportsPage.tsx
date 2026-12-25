@@ -5,7 +5,9 @@ import {
   ChevronDown,
   CircleCheck,
   CircleDot,
+  Bug,
   Coins,
+  ExternalLink,
   Eye,
   FileChartColumn,
   MessageCircleQuestion,
@@ -32,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -246,6 +249,20 @@ function ReportView({ report, openTask, openNeeds }: { report: Report } & Report
           </Card>
         ))}
       </div>
+      <Card className="gap-3 p-5">
+        <div className="flex items-center gap-2">
+          {writer && <AgentAvatar agent={writer} size={24} />}
+          <SectionTitle>{writer ? t('reports.summaryBy', { name: writer.name }) : t('reports.summary')}</SectionTitle>
+        </div>
+        {report.summary ? (
+          <Markdown text={report.summary} className="text-base/7" />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {writer ? t('reports.summaryPending', { name: writer.name }) : t('reports.noWriter')}
+          </p>
+        )}
+      </Card>
+      <JiraSection tasks={stats.done} openTask={openTask} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <QuestionSection questions={stats.questions} openNeeds={openNeeds} />
         <TaskSection
@@ -262,59 +279,120 @@ function ReportView({ report, openTask, openNeeds }: { report: Report } & Report
           openTask={openTask}
         />
       </div>
-      <Card className="gap-3 p-5">
-        <div className="flex items-center gap-2">
-          {writer && <AgentAvatar agent={writer} size={24} />}
-          <SectionTitle>{writer ? t('reports.summaryBy', { name: writer.name }) : t('reports.summary')}</SectionTitle>
-        </div>
-        {report.summary ? (
-          <Markdown text={report.summary} className="text-sm/6" />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {writer ? t('reports.summaryPending', { name: writer.name }) : t('reports.noWriter')}
-          </p>
-        )}
-      </Card>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <TaskSection title={t('reports.done')} tasks={stats.done} empty={t('reports.noneDone')} openTask={openTask} />
-        <TaskSection
-          title={t('reports.inProgress')}
-          tasks={stats.inProgress}
-          empty={t('reports.noneInProgress')}
-          openTask={openTask}
-        />
-      </div>
-      <section className="grid gap-3">
-        <SectionTitle>{t('reports.byAgent')}</SectionTitle>
-        {stats.agents.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('reports.noTurns')}</p>
-        ) : (
-          <Card className="gap-0 p-0">
-            <ul className="divide-y">
-              {stats.agents.map((a) => {
-                const agent = h.agentById(a.agentId);
-                return (
-                  <li key={a.agentId} className="flex items-center gap-3 px-4 py-3 text-sm">
-                    {agent && <AgentAvatar agent={agent} size={24} />}
-                    <span className="min-w-0 flex-1 truncate font-medium">{agent?.name ?? a.agentId}</span>
-                    <span className="text-muted-foreground tabular-nums">
-                      {t('reports.turnsCount', { count: a.turns })}
-                    </span>
-                    {a.failedTurns > 0 && (
-                      <Badge variant="destructive">{t('reports.failedCount', { count: a.failedTurns })}</Badge>
-                    )}
-                    <span className="w-28 text-right text-muted-foreground tabular-nums">
-                      {t('reports.tokens', { amount: a.tokens.toLocaleString() })}
-                    </span>
-                    <span className="w-16 text-right tabular-nums">${a.costUsd.toFixed(2)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        )}
-      </section>
+      <Collapsible className="grid gap-4">
+        <CollapsibleTrigger asChild>
+          <Button variant="outline" className="group w-fit">
+            <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
+            {t('reports.details', { done: stats.done.length, inProgress: stats.inProgress.length })}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="grid grid-cols-1 gap-6">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <TaskSection
+              title={t('reports.done')}
+              tasks={stats.done}
+              empty={t('reports.noneDone')}
+              openTask={openTask}
+            />
+            <TaskSection
+              title={t('reports.inProgress')}
+              tasks={stats.inProgress}
+              empty={t('reports.noneInProgress')}
+              openTask={openTask}
+            />
+          </div>
+          <section className="grid gap-3">
+            <SectionTitle>{t('reports.byAgent')}</SectionTitle>
+            {stats.agents.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('reports.noTurns')}</p>
+            ) : (
+              <Card className="gap-0 p-0">
+                <ul className="divide-y">
+                  {stats.agents.map((a) => {
+                    const agent = h.agentById(a.agentId);
+                    return (
+                      <li key={a.agentId} className="flex items-center gap-3 px-4 py-3 text-sm">
+                        {agent && <AgentAvatar agent={agent} size={24} />}
+                        <span className="min-w-0 flex-1 truncate font-medium">{agent?.name ?? a.agentId}</span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {t('reports.turnsCount', { count: a.turns })}
+                        </span>
+                        {a.failedTurns > 0 && (
+                          <Badge variant="destructive">{t('reports.failedCount', { count: a.failedTurns })}</Badge>
+                        )}
+                        <span className="w-28 text-right text-muted-foreground tabular-nums">
+                          {t('reports.tokens', { amount: a.tokens.toLocaleString() })}
+                        </span>
+                        <span className="w-16 text-right tabular-nums">${a.costUsd.toFixed(2)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            )}
+          </section>
+        </CollapsibleContent>
+      </Collapsible>
     </article>
+  );
+}
+
+/** Without leading tags ("[BUG][P2]") and codes ("SCRUM-12", "S10-05-02"): the row shows the Jira key as a link. */
+const plainTitle = (title: string) => title.replace(/^(\s*(\[[^\]]*\]|[A-Z][A-Z0-9_]*(-\d+)+))+\s*:?\s*/, '');
+const isBug = (title: string) => /\bBUG\b/i.test(title);
+
+function JiraSection({ tasks, openTask }: { tasks: ReportTask[]; openTask: (taskId: string) => void }) {
+  const h = useHub();
+  const { jiraUrl, jiraProjects } = h.ws?.settings.reports ?? { jiraUrl: '', jiraProjects: '' };
+  const jiraTasks = tasks.filter((task) => task.jiraKeys?.length);
+  return (
+    <section className="grid grid-cols-1 content-start gap-3">
+      <SectionTitle>
+        {t('reports.jiraDone')} <span className="font-normal text-muted-foreground">({jiraTasks.length})</span>
+      </SectionTitle>
+      {jiraTasks.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {jiraProjects ? t('reports.noneJira') : t('reports.jiraNotSet')}
+        </p>
+      ) : (
+        <Card className="gap-0 p-0">
+          <ul className="divide-y">
+            {jiraTasks.map((task) => (
+              <li key={task.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
+                {task.jiraKeys?.map((key) =>
+                  jiraUrl ? (
+                    <Button key={key} variant="outline" size="sm" asChild>
+                      <a href={jiraUrl + key} target="_blank" rel="noreferrer">
+                        {key}
+                        <ExternalLink />
+                      </a>
+                    </Button>
+                  ) : (
+                    <Badge key={key} variant="outline">
+                      {key}
+                    </Badge>
+                  ),
+                )}
+                {isBug(task.title) && (
+                  <Badge variant="destructive">
+                    <Bug />
+                    {t('reports.bug')}
+                  </Badge>
+                )}
+                <Button
+                  variant="link"
+                  className="h-auto min-w-0 flex-1 justify-start p-0 text-left font-normal whitespace-normal text-foreground"
+                  disabled={!h.tasks.some((x) => x.id === task.id)}
+                  onClick={() => openTask(task.id)}
+                >
+                  {plainTitle(task.title)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </section>
   );
 }
 

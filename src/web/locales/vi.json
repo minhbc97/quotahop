@@ -354,7 +354,10 @@
     "engineProfileBuiltIn": "Không xoá được engine có sẵn. Bạn có thể tắt nó.",
     "engineLoginEnded": "Lượt đăng nhập đã kết thúc. Bấm Đăng nhập để thử lại.",
     "engineLogoutFailed": "Chưa đăng xuất được {{name}}. Hãy thử lại.",
-    "engineAlreadyAdded": "Công cụ này chỉ giữ một tài khoản trên máy nên không thêm được lần nữa."
+    "engineAlreadyAdded": "Công cụ này chỉ giữ một tài khoản trên máy nên không thêm được lần nữa.",
+    "jiraUrlInvalid": "Link Jira phải bắt đầu bằng http:// hoặc https://.",
+    "jiraProjectsInvalid": "Mã dự án Jira gồm chữ in hoa và số, bắt đầu bằng chữ, cách nhau bằng dấu phẩy (ví dụ SCRUM, OPS).",
+    "jiraUrlRequired": "Nhập link Jira đi kèm mã dự án."
   },
   "home": {
     "composer": "Giao việc cho {{name}}… gõ / để gắn file hoặc thư mục",
@@ -971,6 +974,14 @@
     "noWriterOption": "Không ai, chỉ số liệu",
     "writerNote": "Dặn thêm người viết",
     "writerNotePlaceholder": "Ví dụ: ghi mã Jira, nêu rủi ro cho sprint sau.",
-    "saveSettings": "Lưu cài đặt"
+    "saveSettings": "Lưu cài đặt",
+    "details": "Chi tiết task ({{done}} xong, {{inProgress}} đang làm)",
+    "jiraDone": "Việc Jira đã xong",
+    "noneJira": "Không có việc Jira nào xong trong kỳ này.",
+    "jiraNotSet": "Nhập link Jira và mã dự án trong Cài đặt báo cáo để liệt kê việc Jira đã xong.",
+    "bug": "Bug",
+    "jiraUrl": "Link issue Jira",
+    "jiraProjects": "Mã dự án Jira",
+    "jiraHint": "Phần link đứng trước mã issue, và các mã dự án cần tìm trong task, cách nhau bằng dấu phẩy (ví dụ SCRUM, OPS)."
   }
 }

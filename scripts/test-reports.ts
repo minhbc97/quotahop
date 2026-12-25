@@ -50,7 +50,7 @@ const pm = db.createAgent({
   cwd: dataDir,
 });
 const done = db.createTask({ workspaceId: ws.id, title: 'Ship login' });
-db.updateTask(done.id, { status: TASK_STATUS.done });
+db.updateTask(done.id, { status: TASK_STATUS.done, result: 'Login shipped for SCRUM-7.' });
 const stuck = db.createTask({ workspaceId: ws.id, title: 'Fix cart' });
 db.updateTask(stuck.id, { status: TASK_STATUS.blocked, waitingReason: 'needs API key' });
 db.createMessage({
@@ -80,9 +80,34 @@ assert.equal(settingsError({ ...all, time: '25:00' }), 'errors.reportTimeInvalid
 assert.equal(settingsError({ ...all, sprintStart: '' }), 'errors.sprintStartRequired');
 assert.equal(settingsError({ ...all, writerId: 'nobody' }), 'errors.reportWriterInvalid');
 assert.equal(settingsError({ ...all, sprintDays: 0 }), 'errors.settingOutOfRange');
+assert.equal(settingsError({ ...all, jiraProjects: 'SCRUM' }), 'errors.jiraUrlRequired');
+assert.equal(settingsError({ ...all, jiraUrl: 'acme/browse/' }), 'errors.jiraUrlInvalid');
+assert.equal(
+  settingsError({ ...all, jiraUrl: 'https://acme.atlassian.net/browse/', jiraProjects: 'S-1' }),
+  'errors.jiraProjectsInvalid',
+);
+assert.deepEqual(reports.parseJiraProjects(' scrum, OPS ,'), ['SCRUM', 'OPS']);
+
+// Jira keys: the title and result name the issue; the body only counts without them.
+const jira = ['SCRUM'];
+assert.deepEqual(reports.jiraKeysOf({ title: 'SCRUM-12 fix', body: 'see SCRUM-9', result: 'done, SCRUM-12' }, jira), [
+  'SCRUM-12',
+]);
+assert.deepEqual(reports.jiraKeysOf({ title: 'fix', body: 'see SCRUM-9', result: '' }, jira), ['SCRUM-9']);
+assert.deepEqual(reports.jiraKeysOf({ title: 'S6-05 XSCRUM-1', body: '', result: '' }, jira), []);
+assert.deepEqual(reports.jiraKeysOf({ title: 'SCRUM-1', body: '', result: '' }, []), []);
 
 db.updateWorkspace(ws.id, {
-  settings: { ...ws.settings, reports: { ...all, writerId: pm.id, writerNote: 'Mention Jira keys.' } },
+  settings: {
+    ...ws.settings,
+    reports: {
+      ...all,
+      writerId: pm.id,
+      writerNote: 'Mention Jira keys.',
+      jiraUrl: 'https://acme.atlassian.net/browse/',
+      jiraProjects: 'SCRUM',
+    },
+  },
 });
 const report = reports.writeReport(db.getWorkspace(ws.id)!, 'daily', new Date(Date.now() + 1000));
 assert.ok(report);
@@ -99,6 +124,10 @@ assert.equal(report.stats.createdCount, 2);
 const request = db.getMessage(report.requestId!);
 assert.equal(request?.toId, pm.id);
 assert.ok(request?.urgent && request.body.includes('Mention Jira keys.') && request.body.includes('Ship login'));
+assert.deepEqual(report.stats.done[0]?.jiraKeys, ['SCRUM-7']);
+assert.ok(
+  request.body.includes('Login shipped for SCRUM-7.') && request.body.includes('https://acme.atlassian.net/browse/'),
+);
 
 assert.equal(db.listReports(ws.id)[0]?.summary, '', 'no summary before the writer answers');
 db.createMessage({

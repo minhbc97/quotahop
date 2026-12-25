@@ -115,6 +115,25 @@ export function ReportSettingsDialog({ open, onOpenChange }: { open: boolean; on
               onChange={(e) => setForm({ ...form, writerNote: e.target.value })}
             />
           </Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+            <Field label={t('reports.jiraUrl')} isRequired={!!form.jiraProjects.trim()}>
+              <Input
+                type="url"
+                required={!!form.jiraProjects.trim()}
+                placeholder="https://acme.atlassian.net/browse/"
+                value={form.jiraUrl}
+                onChange={(e) => setForm({ ...form, jiraUrl: e.target.value })}
+              />
+            </Field>
+            <Field label={t('reports.jiraProjects')}>
+              <Input
+                placeholder="SCRUM"
+                value={form.jiraProjects}
+                onChange={(e) => setForm({ ...form, jiraProjects: e.target.value })}
+              />
+            </Field>
+          </div>
+          <p className="-mt-2 text-xs/5 text-muted-foreground">{t('reports.jiraHint')}</p>
           <Button type="submit" className="w-fit">
             <Save />
             {t('reports.saveSettings')}

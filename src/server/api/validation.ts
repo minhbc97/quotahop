@@ -14,7 +14,7 @@ import {
   type WorkspaceSettings,
 } from '../db.ts';
 import { nextRuns } from '../cron.ts';
-import { isReportTime, parseDay } from '../reports.ts';
+import { isReportTime, parseDay, parseJiraProjects } from '../reports.ts';
 import { hasGitHead, worktreesBase } from '../git.ts';
 import { isEngineSupported } from '../engines/index.ts';
 import {
@@ -259,6 +259,11 @@ function reportSettings(v: unknown, workspaceId: string): ReportSettings {
     throw new HttpError(400, 'errors.reportWriterInvalid');
   const isSprintScheduled = !!scheduled.sprint;
   if (isSprintScheduled && !sprintStart) throw new HttpError(400, 'errors.sprintStartRequired');
+  const jiraUrl = str(r.jiraUrl).trim();
+  if (jiraUrl && !/^https?:\/\/\S+$/.test(jiraUrl)) throw new HttpError(400, 'errors.jiraUrlInvalid');
+  const jiraProjects = parseJiraProjects(str(r.jiraProjects));
+  if (!jiraProjects) throw new HttpError(400, 'errors.jiraProjectsInvalid');
+  if (jiraProjects.length && !jiraUrl) throw new HttpError(400, 'errors.jiraUrlRequired');
   return {
     scheduled: { daily: !!scheduled.daily, sprint: isSprintScheduled, monthly: !!scheduled.monthly },
     time,
@@ -266,6 +271,8 @@ function reportSettings(v: unknown, workspaceId: string): ReportSettings {
     sprintDays,
     writerId,
     writerNote: str(r.writerNote).slice(0, MAX_WRITER_NOTE),
+    jiraUrl,
+    jiraProjects: jiraProjects.join(', '),
   };
 }
 

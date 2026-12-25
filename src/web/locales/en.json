@@ -354,7 +354,10 @@
     "engineProfileBuiltIn": "A built-in engine cannot be deleted. You can turn it off.",
     "engineLoginEnded": "This sign-in has ended. Start it again.",
     "engineLogoutFailed": "Could not sign out of {{name}}. Try again.",
-    "engineAlreadyAdded": "This tool keeps one account per computer, so it cannot be added again."
+    "engineAlreadyAdded": "This tool keeps one account per computer, so it cannot be added again.",
+    "jiraUrlInvalid": "The Jira link must start with http:// or https://.",
+    "jiraProjectsInvalid": "Jira project keys are letters and digits starting with a letter, comma-separated (e.g. SCRUM, OPS).",
+    "jiraUrlRequired": "Enter the Jira link to go with the project keys."
   },
   "home": {
     "composer": "Brief {{name}}… type / to attach a file or folder",
@@ -975,6 +978,14 @@
     "noWriterOption": "Nobody, numbers only",
     "writerNote": "Extra instructions for the writer",
     "writerNotePlaceholder": "E.g. mention Jira keys, flag risks for the next sprint.",
-    "saveSettings": "Save settings"
+    "saveSettings": "Save settings",
+    "details": "Task details ({{done}} done, {{inProgress}} in progress)",
+    "jiraDone": "Jira issues done",
+    "noneJira": "No Jira issue was finished in this period.",
+    "jiraNotSet": "Set the Jira link and project keys in Report settings to list the Jira issues finished here.",
+    "bug": "Bug",
+    "jiraUrl": "Jira issue link",
+    "jiraProjects": "Jira project keys",
+    "jiraHint": "The link before the issue key, and the project keys to look for in tasks, comma-separated (e.g. SCRUM, OPS)."
   }
 }
