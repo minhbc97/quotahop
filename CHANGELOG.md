@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-25
+
+### Changed
+
+- Keep the hub alive when Cursor's about output is not JSON
+
 ## [0.6.15] - 2026-12-25
 
 ### Changed
