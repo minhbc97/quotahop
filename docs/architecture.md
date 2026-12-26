@@ -99,9 +99,9 @@ Xử lý của hub:
 ## Loop guard
 
 Mỗi tin từ outbox có `parentId` là tin đã kích hoạt lượt ghi ra nó. `agentHops(id)` đi ngược chuỗi `parentId`
-(CTE đệ quy) và đếm các tin do agent gửi; tin của người dùng hoặc hub là gốc chuỗi. Nếu tin mới gửi cho agent
+(CTE đệ quy) và đếm các tin do agent gửi; tin của người dùng hoặc hub là gốc chuỗi. Nếu `settings.maxHops > 0` và tin mới gửi cho agent
 làm chuỗi dài hơn `settings.maxHops` thì tin được tạo ở trạng thái `failed` với lý do "loop guard" và task liên quan
-bị block. **Thử lại** xoá `parentId` của tin đó nên chuỗi được đếm lại.
+bị block (đặt `maxHops = 0` để tắt). **Thử lại** xoá `parentId` của tin đó nên chuỗi được đếm lại.
 
 ## Code của task
 

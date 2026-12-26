@@ -563,6 +563,12 @@ await settle(delegation.id);
 const stoppedReport = reports().at(-1)!;
 assert.equal(stoppedReport.status, MESSAGE_STATUS.failed);
 assert.match(stoppedReport.holdReason ?? '', /loop guard/);
+// maxHops: 0 disables the loop guard so autonomous teams can run without stopping on hop count.
+db.updateWorkspace(delegation.id, { settings: { ...db.getWorkspace(delegation.id)!.settings, maxHops: 0 } });
+delegate('unlimited');
+await settle(delegation.id);
+const unlimitedReport = reports().at(-1)!;
+assert.equal(unlimitedReport.status, MESSAGE_STATUS.delivered);
 
 // Stop: ends the CLI and everything it started, fails the message and blocks its task, and frees the agent.
 const { stopTurn } = await import('../src/server/runner.ts');

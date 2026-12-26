@@ -233,7 +233,7 @@ export function settingsFields(v: unknown, workspaceId: string): Partial<Workspa
   num('maxConcurrent', 1, 20);
   num('maxTurnsPerHour', 1, 1000);
   num('turnTimeoutMin', 1, 240);
-  num('maxHops', 1, 100);
+  num('maxHops', 0, 100);
   num('leadBatchSec', 0, 3600);
   num('quotaPausePercent', 1, 100);
   if (s.reports !== undefined) out.reports = reportSettings(s.reports, workspaceId);

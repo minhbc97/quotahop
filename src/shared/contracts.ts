@@ -171,7 +171,7 @@ export interface WorkspaceSettings {
   maxConcurrent: number;
   maxTurnsPerHour: number;
   turnTimeoutMin: number;
-  /** Agent-to-agent messages allowed in one chain before a human must step in (stops ping-pong loops). */
+  /** Agent-to-agent messages allowed in one chain before a human must step in (0 disables the loop guard). */
   maxHops: number;
   /** Seconds a teammate's inform or done waits for the lead, so several wake it in one turn; 0 sends each at once. */
   leadBatchSec: number;

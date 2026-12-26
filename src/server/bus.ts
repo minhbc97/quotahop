@@ -228,6 +228,7 @@ function hasStartedWork(agent: Agent): boolean {
 
 /** Why the loop guard stops an agent message continuing `parentId`'s chain (the message adds one hop), if it does. */
 function loopHoldReason(parentId: string | null, ws: Workspace): string | null {
+  if (ws.settings.maxHops <= 0) return null;
   const hops = (parentId ? agentHops(parentId) : 0) + 1;
   return hops > ws.settings.maxHops ? `loop guard: ${hops} agent messages in a row without a human` : null;
 }

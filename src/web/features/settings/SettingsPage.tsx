@@ -278,7 +278,7 @@ export function SettingsPage({ onStartSetup }: { onStartSetup?: () => void }) {
               <Field label={t('settings.maxHops')} layout="row" description={t('settings.help.maxHops')}>
                 <Input
                   type="number"
-                  min="1"
+                  min="0"
                   value={form.maxHops}
                   onChange={(e) => setForm({ ...form, maxHops: Number(e.target.value) })}
                 />

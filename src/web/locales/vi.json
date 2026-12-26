@@ -490,7 +490,7 @@
       "concurrentAgents": "Số agent được phép làm việc cùng lúc.",
       "runsPerHour": "Số lượt tối đa hub bắt đầu trong một giờ.",
       "timeoutMinutes": "Dừng lượt chạy nếu kéo dài quá số phút này.",
-      "maxHops": "Dừng chuỗi tin giữa các agent sau số bước này.",
+      "maxHops": "Dừng chuỗi tin giữa các agent sau số bước này (đặt 0 để tắt giới hạn).",
       "leadBatchSec": "Thời gian lead chờ gom cập nhật từ team trước khi trả lời.",
       "quotaPausePercent": "Tạm giữ việc mới khi engine đạt mức sử dụng này.",
       "communicationMode": "Chọn tin nhắn đi qua lead hay gửi thẳng giữa các agent.",

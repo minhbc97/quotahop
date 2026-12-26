@@ -490,7 +490,7 @@
       "concurrentAgents": "How many agents may work at the same time.",
       "runsPerHour": "The maximum number of agent turns started in one hour.",
       "timeoutMinutes": "Stop a turn that runs longer than this many minutes.",
-      "maxHops": "Stop agent-to-agent messages after this many steps in a row.",
+      "maxHops": "Stop agent-to-agent messages after this many steps in a row (0 disables the limit).",
       "leadBatchSec": "How long the lead waits to collect teammate updates before replying.",
       "quotaPausePercent": "Hold new work when an engine reaches this usage level.",
       "communicationMode": "Choose whether messages pass through the lead or go directly between agents.",
