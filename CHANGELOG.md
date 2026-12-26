@@ -5,6 +5,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.17] - 2026-12-26
+
+### Changed
+
+- Allow setting maxHops to 0 to disable the loop guard
+
 ## [0.6.16] - 2026-12-25
 
 ### Changed
