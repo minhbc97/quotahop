@@ -5,6 +5,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.18] - 2026-12-30
+
+### Changed
+
+- Reopen tasks for requests queued before DONE and prune stale task refs
+- Keep the Skill tool in lean Claude runs
+
 ## [0.6.17] - 2026-12-26
 
 ### Changed
