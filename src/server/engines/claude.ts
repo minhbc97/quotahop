@@ -13,9 +13,10 @@ const DENIED_GIT = ['git push', 'git merge', 'git rebase'];
 /**
  * Lean start: without the user's plugins, skills, hooks and MCP servers, and with only the file and shell tools.
  * Measured on 2.1.329: the fixed prompt every model call carries drops from ~49k to ~9k tokens.
+ * Skill stays so agents can invoke the project's own `.claude/skills` (verified on 2.1.358).
  */
 const LEAN_ARGS = ['--setting-sources', 'project,local', '--tools'];
-const LEAN_TOOLS = 'Read,Write,Edit,Bash,Glob,Grep';
+const LEAN_TOOLS = 'Read,Write,Edit,Bash,Glob,Grep,Skill';
 /** Loads MCP tool descriptions on demand; without it every model call carries them all (Atlassian: 42k vs 23k tokens). */
 const LEAN_MCP_TOOLS = `${LEAN_TOOLS},ToolSearch`;
 

@@ -193,6 +193,8 @@ assert.ok(
 const leanCommand = (mcpServers: string[]) =>
   claude.command({ ...agent, isLean: true, mcpServers }, { resumeId: null, extraDirs: [] });
 assert.ok(!leanCommand([]).includes('ToolSearch'));
+// Lean agents keep the Skill tool so project skills stay usable.
+assert.ok(leanCommand([]).includes('--tools Read,Write,Edit,Bash,Glob,Grep,Skill'));
 assert.ok(leanCommand(['jira']).includes(',ToolSearch --strict-mcp-config --mcp-config'));
 // A normal run keeps every user server unless some are picked; then only those load.
 const normalCommand = (mcpServers: string[]) =>
