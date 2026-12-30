@@ -108,8 +108,9 @@ assert.equal(full.cwd, work);
 assert.equal(db.listRuns(agent.id)[0]!.output, 'All done.', 'the stored answer is the result');
 
 // While the turn runs, the user's chat joins it; mail about another task or from a paused agent's user waits.
+process.env.FAKE_CLAUDE_STEP_MS = '200';
 const until = async (isDone: () => boolean) => {
-  for (let i = 0; i < 100 && !isDone(); i++) {
+  for (let i = 0; i < 200 && !isDone(); i++) {
     bus.tick();
     await new Promise((r) => setTimeout(r, 50));
   }

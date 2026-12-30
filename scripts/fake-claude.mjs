@@ -47,9 +47,14 @@ function readInbox() {
 const quote = (messages) => messages.map((m) => `Noted: ${m.message.content.split('\n').at(-1)}.`).join(' ');
 
 let isStarted = false;
+let hasFinished = false;
 const input = createInterface({ input: process.stdin });
 input.on('line', async (line) => {
   inbox.push(JSON.parse(line));
+  if (hasFinished) {
+    if (!isDeaf) print(result(quote(readInbox())));
+    return;
+  }
   if (isStarted) return;
   isStarted = true;
   readInbox();
@@ -66,4 +71,5 @@ input.on('line', async (line) => {
   print({ type: 'system', subtype: 'task_summary' });
   // Arrived after the answer was written: another round with its own result.
   for (await sleep(stepMs); inbox.length; await sleep(stepMs)) print(result(quote(readInbox())));
+  hasFinished = true;
 });

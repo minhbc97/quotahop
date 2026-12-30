@@ -19,6 +19,8 @@ const STALE_INDEX_LOCK_MS = GIT_TIMEOUT_MS;
 const MAX_GIT_OUTPUT_BYTES = 20 * 1024 * 1024;
 /** Patch text sent to the UI; files past it are listed without their patch. */
 const MAX_PATCH_CHARS = 200_000;
+/** Keep finished task and saved refs this long so humans and QA can still inspect or merge them. */
+const DEFAULT_REF_RETENTION_MS = 24 * 60 * 60 * 1000;
 /** The hub commits for agents, whatever identity, hooks or signing the human's own commits use. */
 const COMMIT_AS_HUB = [
   '-c',
@@ -38,6 +40,18 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
     windowsHide: true,
   });
   return stdout;
+}
+
+function gitWithInput(cwd: string, args: string[], input: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      'git',
+      ['-C', cwd, ...args],
+      { timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_GIT_OUTPUT_BYTES, windowsHide: true },
+      (err) => (err ? reject(err) : resolve()),
+    );
+    child.stdin?.end(input);
+  });
 }
 
 /** The commit `rev` names, or null when there is none. */
@@ -80,11 +94,29 @@ async function saveAside(cwd: string, agentName: string, head: string): Promise<
   return branch;
 }
 
+/**
+ * Whether any ref already keeps `head` reachable. Checking `--points-at` first avoids walking the commit graph across
+ * many `refs/agent-hub/*` refs in the common case where HEAD sits at a ref tip; scanning branches/remotes next avoids
+ * task refs when the commit is already merged.
+ */
+async function isCommitReferenced(cwd: string, head: string): Promise<boolean> {
+  if ((await git(cwd, 'for-each-ref', '--count=1', '--points-at', head)).trim()) return true;
+  if ((await git(cwd, 'for-each-ref', '--count=1', '--contains', head, 'refs/heads', 'refs/remotes')).trim()) {
+    return true;
+  }
+  try {
+    return !!(await git(cwd, 'for-each-ref', '--count=1', '--contains', head, REF_ROOT + PREFIX)).trim();
+  } catch {
+    // A timeout or transient git error here must not fail the agent's turn; saving aside is lossless.
+    return false;
+  }
+}
+
 /** Keep work in the worktree that no ref holds, before the worktree moves to another task. */
 async function saveLeftovers(cwd: string, agentName: string): Promise<string | null> {
   await commitAll(cwd, `Work of ${agentName} outside a task`);
   const head = await commitOf(cwd, 'HEAD');
-  if (!head || (await git(cwd, 'for-each-ref', '--count=1', '--contains', head)).trim()) return null;
+  if (!head || (await isCommitReferenced(cwd, head))) return null;
   return saveAside(cwd, agentName, head);
 }
 
@@ -148,7 +180,7 @@ export async function leaveTask(cwd: string, agentName: string, task: Task): Pro
   if (!head || !tip || head === tip) return null;
   // The agent moved to another commit: following it would drop what earlier steps saved.
   if ((await git(cwd, 'merge-base', head, tip).catch(() => '')).trim() !== tip) {
-    if ((await git(cwd, 'for-each-ref', '--count=1', '--contains', head)).trim()) return null;
+    if (await isCommitReferenced(cwd, head)) return null;
     const saved = await saveAside(cwd, agentName, head);
     return `${agentName} left the code of ${task.key}, so this turn's changes are not part of the task. They are kept as ${saved}.`;
   }
@@ -166,6 +198,32 @@ export async function saveInterrupted(cwd: string, agentName: string, task: Task
   if (!tip || (await commitOf(cwd, 'HEAD')) !== tip) return false;
   await leaveTask(cwd, agentName, task);
   return true;
+}
+
+/**
+ * Remove stale `refs/agent-hub/*` refs not in `keepBranches` and older than `maxAgeMs`, then pack remaining refs so
+ * long-running repositories do not accumulate thousands of loose ref files.
+ */
+export async function pruneTaskRefs(
+  repo: string,
+  keepBranches: ReadonlySet<string>,
+  maxAgeMs = DEFAULT_REF_RETENTION_MS,
+): Promise<number> {
+  const raw = await git(repo, 'for-each-ref', '--format=%(refname)\t%(committerdate:unix)', REF_ROOT + PREFIX);
+  const cutoffSec = Math.floor((Date.now() - maxAgeMs) / 1000);
+  const stale: string[] = [];
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    const [ref, ts] = line.split('\t');
+    if (!ref) continue;
+    const branch = ref.slice(REF_ROOT.length);
+    if (keepBranches.has(branch)) continue;
+    if ((Number(ts) || 0) <= cutoffSec) stale.push(ref);
+  }
+  if (!stale.length) return 0;
+  await gitWithInput(repo, ['update-ref', '--stdin'], stale.map((r) => `delete ${r}\n`).join(''));
+  await git(repo, 'pack-refs', '--all').catch(() => {});
+  return stale.length;
 }
 
 /** What the task changed so far, or null when it has no code of its own (no worktree agent worked on it). */

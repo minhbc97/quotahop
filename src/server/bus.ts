@@ -17,8 +17,8 @@ import {
   type Attachment,
   profileKey,
 } from '../shared/contracts.ts';
-import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   createMessage,
   agentHops,
@@ -64,7 +64,7 @@ import {
 import { agentAsks, agentDone, tickSchedules } from './workflow.ts';
 import { tickReports } from './reports.ts';
 import { parseTaskReply } from './engines/openrouter.ts';
-import { taskBranch } from './task-branch.ts';
+import { pruneTaskRefs, taskBranch } from './task-branch.ts';
 import { FULL_PERCENT, blockEngine, quotaHold, quotaRetryAt } from './availability.ts';
 import { engineCatalog } from './engines/catalog.ts';
 import { usageReport } from './usage.ts';
@@ -532,6 +532,7 @@ function dispatchAll(): void {
       }
       if (active >= ws.settings.maxConcurrent) break;
       active++;
+      reopenQueuedTasks(agent, pending, team);
       // OpenRouter turns map one reply to one task, so they stay one message per turn.
       const next =
         agent.engine === ENGINE.openrouter ? pending.slice(0, 1) : oneTask(agent, pending).slice(0, MAX_BATCH);
@@ -755,6 +756,21 @@ function handOver(taskId: string, from: Agent, toId: string) {
   emit({ type: 'task', workspaceId: task.workspaceId, id: task.id });
 }
 
+/**
+ * A request that was queued while the agent's previous turn reported the task DONE was handed over before the task
+ * closed, so the turn it starts would not be on the task and its changes would never be saved. Hands it over again.
+ * Only requests older than the close: a newer one was handed over when it was sent.
+ */
+function reopenQueuedTasks(agent: Agent, pending: Message[], team: Agent[]) {
+  for (const m of pending) {
+    if (!m.taskId || m.act !== ACT.request) continue;
+    const task = getTask(m.taskId);
+    const from = team.find((a) => a.id === m.fromId);
+    if (!from || task?.status !== TASK_STATUS.done || Date.parse(m.createdAt) > Date.parse(task.updatedAt)) continue;
+    handOver(task.id, from, agent.id);
+  }
+}
+
 /** After a crash or restart nothing is running: end what the old hub left running and keep its unsaved work. */
 async function recover() {
   endOrphanedCLIs();
@@ -832,24 +848,56 @@ export function dismissMessage(id: string): Message {
   return getMessage(msg.id)!;
 }
 
+const REF_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
 let timer: NodeJS.Timeout | null = null;
+let pruneTimer: NodeJS.Timeout | null = null;
 
 /** No turn starts until recovery has saved what interrupted turns left in their worktrees. */
 let isRecovering = false;
 
+async function pruneAllWorkspaceRefs(): Promise<void> {
+  // Group by repoPath so workspaces sharing a repository never prune each other's active task refs.
+  const activeByRepo = new Map<string, Set<string>>();
+  for (const ws of listWorkspaces()) {
+    if (!ws.repoPath || !existsSync(ws.repoPath)) continue;
+    const repo = resolve(ws.repoPath);
+    let keep = activeByRepo.get(repo);
+    if (!keep) {
+      keep = new Set<string>();
+      activeByRepo.set(repo, keep);
+    }
+    for (const t of listTasks(ws.id)) {
+      if (t.status !== TASK_STATUS.done && t.status !== TASK_STATUS.archived) keep.add(taskBranch(t));
+    }
+  }
+  for (const [repo, keep] of activeByRepo) {
+    try {
+      const removed = await pruneTaskRefs(repo, keep);
+      if (removed > 0) console.log(`pruned ${removed} stale agent-hub refs in ${repo}`);
+    } catch (err) {
+      console.error(`could not prune agent-hub refs in ${repo}`, err);
+    }
+  }
+}
+
 export function startBus(intervalMs = 3000) {
   if (timer) return;
   timer = setInterval(tick, intervalMs);
+  pruneTimer = setInterval(() => void pruneAllWorkspaceRefs(), REF_PRUNE_INTERVAL_MS);
   isRecovering = true;
   void recover()
     .catch((err: unknown) => console.error('recovery after restart failed', err))
     .finally(() => {
       isRecovering = false;
       tick();
+      void pruneAllWorkspaceRefs();
     });
 }
 
 export function stopBus() {
   if (timer) clearInterval(timer);
   timer = null;
+  if (pruneTimer) clearInterval(pruneTimer);
+  pruneTimer = null;
 }

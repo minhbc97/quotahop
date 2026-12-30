@@ -19,7 +19,7 @@ process.env.HUB_DATA = dataDir;
 const db = await import('../src/server/db.ts');
 const bus = await import('../src/server/bus.ts');
 const wfe = await import('../src/server/workflow.ts');
-const { enterTask, leaveTask, taskBranch, taskChanges } = await import('../src/server/task-branch.ts');
+const { enterTask, leaveTask, pruneTaskRefs, taskBranch, taskChanges } = await import('../src/server/task-branch.ts');
 
 const repo = resolve(dataDir, 'repo');
 const trees = resolve(dataDir, 'trees');
@@ -225,6 +225,32 @@ await settle();
 assert.equal(db.getTask(handed.id)!.status, TASK_STATUS.done, 'QA finishing closes the task again');
 assert.match(db.getTask(handed.id)!.result, /reviewer sees .*handed\.txt/);
 
+// A lead's fix request queued while the developer's turn reported DONE still lands on the task.
+db.updateAgent(dev.id, { paused: true });
+const raced = db.createTask({
+  workspaceId: ws.id,
+  title: 'raced',
+  assigneeId: dev.id,
+  createdBy: lead.id,
+  status: TASK_STATUS.doing,
+});
+db.createMessage({
+  workspaceId: ws.id,
+  fromId: lead.id,
+  toId: dev.id,
+  act: 'request',
+  body: 'fix it [write raced.txt]',
+  taskId: raced.id,
+});
+wfe.agentDone(db.getTask(raced.id)!, dev.id, 'done before the fix request was read');
+assert.equal(db.getTask(raced.id)!.status, TASK_STATUS.done);
+db.updateAgent(dev.id, { paused: false });
+await settle();
+assert.deepEqual(
+  (await taskChanges(repo, db.getTask(raced.id)!))!.files.map((f) => f.path),
+  ['raced.txt'],
+);
+
 // After a restart, what an interrupted turn left in a folder on the task's code is kept on the task.
 const interruptedTurn = (title: string, agent: typeof dev, tree: string) => {
   const task = db.createTask({ workspaceId: ws.id, title, assigneeId: agent.id, status: TASK_STATUS.doing });
@@ -284,5 +310,17 @@ assert.deepEqual(
   (await taskChanges(repo, db.getTask(lockTask.id)!))!.files.map((f) => f.path),
   ['locked.txt'],
 );
+
+// Pruning removes stale finished/saved refs while preserving active task refs.
+const keepSet = new Set([taskBranch(lockTask)]);
+const beforeCount = git(repo, 'for-each-ref', '--format=%(refname)', 'refs/agent-hub/')
+  .split('\n')
+  .filter(Boolean).length;
+assert.ok(beforeCount > 1, 'expected multiple agent-hub refs before pruning');
+const pruned = await pruneTaskRefs(repo, keepSet, 0);
+assert.equal(pruned, beforeCount - 1);
+assert.deepEqual(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/agent-hub/').split('\n').filter(Boolean), [
+  `refs/${taskBranch(lockTask)}`,
+]);
 
 console.log('task branch test: PASS');
